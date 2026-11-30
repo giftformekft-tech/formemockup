@@ -587,6 +587,28 @@ class MG_Facebook_Pixel_Reliability {
         add_meta_box('mg-meta-measurement', 'Meta mérés', array(__CLASS__, 'render_order_meta_box'), 'woocommerce_page_wc-orders', 'side', 'default');
     }
 
+    /**
+     * Mit tudunk a rendelés vevőjéről a Meta felé.
+     *
+     * `kattintás`: Facebook- vagy Instagram-hivatkozásról érkezett (`fbclid`,
+     * illetve az abból képzett `_fbc`) – ez hirdetés és organikus bejegyzés
+     * egyaránt lehet. `csak böngésző`: csak az `_fbp` böngészőazonosító van
+     * meg, amit minden látogató megkap, kattintástól függetlenül.
+     */
+    public static function attribution_state($order) {
+        foreach (array('_mg_meta_fbc', '_mg_fbc', '_mg_meta_fbclid') as $key) {
+            if ($order->get_meta($key)) {
+                return 'kattintás';
+            }
+        }
+        foreach (array('_mg_meta_fbp', '_mg_fbp') as $key) {
+            if ($order->get_meta($key)) {
+                return 'csak böngésző';
+            }
+        }
+        return 'nincs';
+    }
+
     public static function render_order_meta_box($post_or_order) {
         $order = $post_or_order instanceof WC_Order ? $post_or_order : wc_get_order($post_or_order->ID ?? 0);
         if (!$order) {
@@ -594,7 +616,7 @@ class MG_Facebook_Pixel_Reliability {
         }
         echo '<p><strong>CAPI:</strong> ' . esc_html($order->get_meta(self::META_STATUS) ?: 'nincs sorba állítva') . '</p>';
         echo '<p><strong>Consent:</strong> ' . esc_html($order->get_meta('_mg_meta_consent') ?: 'ismeretlen') . '</p>';
-        echo '<p><strong>Attribution:</strong> ' . esc_html(($order->get_meta('_mg_meta_fbc') || $order->get_meta('_mg_meta_fbp')) ? 'mentve' : 'nincs') . '</p>';
+        echo '<p><strong>Meta-azonosító:</strong> ' . esc_html(self::attribution_state($order)) . '</p>';
         if ($order->get_meta(self::META_TRACE_ID)) {
             echo '<p><strong>Trace ID:</strong><br><code>' . esc_html($order->get_meta(self::META_TRACE_ID)) . '</code></p>';
         }

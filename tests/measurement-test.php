@@ -381,4 +381,17 @@ check(MG_Google_Ads_Reliability::parse_gcl_cookie('GCL.1796024078.<script>') ===
 check(MG_Google_Ads_Reliability::parse_gcl_cookie('GCL.1796024078') === '', 'A value without a click ID is rejected');
 check(MG_Google_Ads_Reliability::parse_gcl_cookie('GA1.1.2055214234.1796024076') === '', 'Another cookie format is rejected');
 
-echo "Measurement: order key check, flag cookie, pending/waiting states, Meta dedup guard, block cart/checkout events, Google normalisation and click ID cookies passed.\n";
+/* ---------------------------------------------------------------------
+ * A Meta diagnosztika megkülönbözteti a kattintást a puszta böngészőazonosítótól.
+ * ------------------------------------------------------------------ */
+$meta_ids = order(710, 'wc_order_meta_ids', 'processing');
+check(MG_Facebook_Pixel_Reliability::attribution_state($meta_ids) === 'nincs', 'No Meta identifier at all');
+$meta_ids->update_meta_data('_mg_meta_fbp', 'fb.1.1796024077021.1963867158');
+check(MG_Facebook_Pixel_Reliability::attribution_state($meta_ids) === 'csak böngésző', 'The browser ID every visitor gets is not a click');
+$meta_ids->update_meta_data('_mg_meta_fbc', 'fb.1.1796024077021.IwAR0abc');
+check(MG_Facebook_Pixel_Reliability::attribution_state($meta_ids) === 'kattintás', 'A stored fbc marks a Facebook/Instagram click');
+$meta_click = order(711, 'wc_order_meta_click', 'processing');
+$meta_click->update_meta_data('_mg_meta_fbclid', 'IwAR0abc');
+check(MG_Facebook_Pixel_Reliability::attribution_state($meta_click) === 'kattintás', 'A stored fbclid alone marks a click too');
+
+echo "Measurement: order key check, flag cookie, pending/waiting states, Meta dedup guard, block cart/checkout events, Google normalisation, click ID cookies and Meta identifier states passed.\n";

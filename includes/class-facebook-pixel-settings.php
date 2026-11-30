@@ -223,7 +223,7 @@ class MG_Facebook_Pixel_Settings {
             <span style="display:inline-block;padding:5px 9px;margin:0 6px 6px 0;background:#fff;border:1px solid #ccd0d4;border-radius:3px">ismeretlen consent: <strong><?php echo absint($consent_unknown); ?></strong> / <?php echo absint(count($orders)); ?></span>
         </p>
         <table class="widefat striped">
-            <thead><tr><th>Rendelés</th><th>WC állapot</th><th>Böngészős Pixel</th><th>CAPI</th><th>Consent</th><th>Attribution</th><th>Próba</th><th>Hiba / Trace ID</th><th></th></tr></thead>
+            <thead><tr><th>Rendelés</th><th>WC állapot</th><th>Böngészős Pixel</th><th>CAPI</th><th>Consent</th><th title="kattintás: Facebook- vagy Instagram-hivatkozásról érkezett. csak böngésző: csak a minden látogatónak kiosztott böngészőazonosító van meg.">Meta-azonosító</th><th>Próba</th><th>Hiba / Trace ID</th><th></th></tr></thead>
             <tbody>
             <?php foreach ($orders as $order):
                 $status = $order->get_meta(MG_Facebook_Pixel_Reliability::META_STATUS) ?: 'not_queued';
@@ -245,7 +245,7 @@ class MG_Facebook_Pixel_Settings {
                     <td><?php echo esc_html($browser_state); ?></td>
                     <td><code><?php echo esc_html($status); ?></code></td>
                     <td><?php echo esc_html($order->get_meta('_mg_meta_consent') ?: 'ismeretlen'); ?></td>
-                    <td><?php echo ($order->get_meta('_mg_meta_fbc') || $order->get_meta('_mg_meta_fbp') || $order->get_meta('_mg_meta_fbclid')) ? 'igen' : 'nincs'; ?></td>
+                    <td><?php echo esc_html(MG_Facebook_Pixel_Reliability::attribution_state($order)); ?></td>
                     <td><?php echo absint($order->get_meta(MG_Facebook_Pixel_Reliability::META_ATTEMPTS)); ?></td>
                     <td style="max-width:360px;word-break:break-word"><?php echo esc_html($detail); ?></td>
                     <td><a class="button button-small" href="<?php echo esc_url($retry_url); ?>">Újrapróba</a></td>
