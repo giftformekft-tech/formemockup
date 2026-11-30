@@ -126,24 +126,54 @@ class MG_Google_Ads_Reliability {
 
     /**
      * A gtag.js által írt `_gcl_*` cookie-kból nyeri ki a kattintásazonosítót.
-     * Formátum: `GCL.<timestamp>.<click id>`.
+     *
+     * A gtag.js a `gclid`-et a `_gcl_aw`, a `wbraid`-ot a `_gcl_gb`, a
+     * `gbraid`-ot a `_gcl_ag` cookie-ba írja. A `_gcl_gs` a `gad_source`
+     * értékét őrzi, az nem kattintásazonosító.
      *
      * @return array<string,string>
      */
     private static function google_click_cookies() {
-        $map = array('gclid' => '_gcl_aw', 'gbraid' => '_gcl_gb', 'wbraid' => '_gcl_gs');
+        $map = array('gclid' => '_gcl_aw', 'wbraid' => '_gcl_gb', 'gbraid' => '_gcl_ag');
         $found = array();
         foreach ($map as $key => $cookie) {
-            if (empty($_COOKIE[$cookie])) {
+            if (empty($_COOKIE[$cookie]) || !is_string($_COOKIE[$cookie])) {
                 continue;
             }
-            $parts = explode('.', (string) wp_unslash($_COOKIE[$cookie]));
-            $value = self::sanitize_click_id(end($parts));
-            if ($value !== '' && count($parts) >= 3) {
+            $value = self::parse_gcl_cookie(wp_unslash($_COOKIE[$cookie]));
+            if ($value !== '') {
                 $found[$key] = $value;
             }
         }
         return $found;
+    }
+
+    /**
+     * Egy `_gcl_*` cookie értékéből a kattintásazonosító, vagy üres szöveg.
+     *
+     * Két formátum létezik, a gtag.js olvasójával egyezően:
+     *  - `GCL.<időbélyeg>.<azonosító>[.<címkék>]` – az azonosító a harmadik
+     *    rész, nem az utolsó;
+     *  - `2.<n>.k<azonosító>$i<időbélyeg>[$…]` – `$`-ral tagolt mezők, az
+     *    azonosító a `k` mező.
+     */
+    public static function parse_gcl_cookie($raw) {
+        $parts = explode('.', (string) $raw);
+        if (count($parts) < 3) {
+            return '';
+        }
+        $value = '';
+        if (in_array($parts[0], array('GCL', '1'), true)) {
+            $value = ctype_digit($parts[1]) ? $parts[2] : '';
+        } elseif ($parts[0] === '2') {
+            foreach (explode('$', implode('.', array_slice($parts, 2))) as $field) {
+                if ($field !== '' && $field[0] === 'k') {
+                    $value = substr($field, 1);
+                    break;
+                }
+            }
+        }
+        return preg_match('/^[\w-]+$/', $value) ? $value : '';
     }
 
     private static function current_url() {

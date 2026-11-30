@@ -26,12 +26,20 @@ A **Purchase Label kitöltése kötelező**: címke nélkül a `send_to` csak a 
 - A pótló lekérdezés csak a `mg_pending_conv_f` jelző-cookie mellett indul, így megjegyzett rendelés nélkül a látogató oldalletöltései nem terhelik az `admin-ajax.php`-t.
 - A `begin_checkout` és a `view_cart` a pénztár-, illetve kosároldal betöltésekor megy ki, klasszikus és blokkos oldalon egyaránt (a 2.45.1 előtt blokkos kosárnál és pénztárnál kimaradtak).
 - A köszönőoldal soha nem kerül statikus gyorsítótárba.
-- Teljes oldalgyorsítótár mellett a saját landing-cookie-nk elmaradhat; ilyenkor a kattintásazonosítót a gtag.js `_gcl_aw` / `_gcl_gb` / `_gcl_gs` cookie-jából pótoljuk.
+- Teljes oldalgyorsítótár mellett a saját landing-cookie-nk elmaradhat; ilyenkor a kattintásazonosítót a gtag.js cookie-jaiból pótoljuk: `_gcl_aw` (gclid), `_gcl_gb` (wbraid), `_gcl_ag` (gbraid). A `_gcl_gs` a `gad_source` értékét tárolja, nem kattintásazonosító.
 - Bekapcsolt szerveroldali küldésnél óránkénti önjavító futás állítja újra sorba a beragadt rendeléseket.
 
 ## 1/c. Egyezési adatok
 
 A telefonszám a böngészős és a szerveroldali úton is ugyanazzal a szabállyal lesz E.164 formátumú (`06…`, `0036…`, `+36…` → `+36…`). Országhívó nélküli külföldi számot nem küldünk, mert hibás számmal a Google más emberhez párosíthatná a vásárlást. A szerveroldali feltöltésnél a `gmail.com` és `googlemail.com` címekből a hash-elés előtt kikerülnek a @ előtti pontok, ahogy a Google előírja – enélkül a pontot tartalmazó Gmail-címek nem egyeznének.
+
+## 1/d. Miért mutat a WooCommerce organikus Google-t hirdetés helyett?
+
+A WooCommerce rendelésforrás-követője (sourcebuster) a Google Ads kattintást kizárólag a `gclid` paraméterről ismeri fel. Az iPhone-ról és alkalmazásból érkező kattintások `gbraid` vagy `wbraid` azonosítót kapnak, a kattintásazonosítót levágó böngészőknél pedig csak a `gad_source` jelző marad az URL-ben. Ezeket a WooCommerce a hivatkozó oldal alapján „Organikus: Google”, hivatkozás vagy közvetlen forrásként menti – miközben a Google tag a `_gcl_gb` / `_gcl_ag` cookie-ból ugyanúgy a hirdetéshez köti a vásárlást.
+
+A **Rendelésforrás-statisztika** ezért a WooCommerce által mentett belépő URL-t (`session_entry`) is megnézi: ha abban `gclid`, `gbraid`, `wbraid`, `gad_source` vagy `gad_campaignid` szerepel, és a rendelésen nincs UTM-címke, a rendelés Google fizetett hirdetésnek számít, a Kampányok táblában `google_cpc (gclid nélkül)` néven. Ez a korábbi rendelésekre is érvényes, mert a belépő URL eddig is mentve volt. A WooCommerce saját Eredet oszlopát nem írjuk át.
+
+A két szám ettől még nem lesz azonos: a WooCommerce a vásárlás munkamenetének forrását menti, a Google Ads pedig a 30 napon belüli hirdetéskattintáshoz köti a vásárlást akkor is, ha a vevő később keresőből vagy közvetlenül tért vissza.
 
 ## 2. Opcionális Data Manager API
 

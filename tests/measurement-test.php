@@ -344,4 +344,41 @@ $payload = MG_Google_Ads_Tracking::build_purchase_payload($intl);
 check($payload['user_data']['phone_number'] === '+36301234567', 'Browser Enhanced Conversions use the same phone format as the server upload');
 
 ob_end_clean();
-echo "Measurement: order key check, flag cookie, pending/waiting states, Meta dedup guard, block cart/checkout events and Google normalisation passed.\n";
+/* ---------------------------------------------------------------------
+ * Kattintásazonosítók a gtag.js cookie-jaiból (gyorsítótárból kiszolgált
+ * landing oldalnál a saját cookie-nk nem készül el). Az értékek formátuma
+ * az éles boltban a gtag.js által írt cookie-kból származik.
+ * ------------------------------------------------------------------ */
+reset_request();
+$_COOKIE['_gcl_aw'] = 'GCL.1796024078.EAIaIQobChMI-abc_123';
+$_COOKIE['_gcl_gb'] = 'GCL.1796024235.CjgKCQiA-wbraid_1';
+$_COOKIE['_gcl_ag'] = '2.1.k0AAAAAC-gbraid_1$i1796024236';
+$_COOKIE['_gcl_gs'] = '2.1.k1$i1796024230$u167907766';
+$click_order = order(701, 'wc_order_click', 'processing');
+MG_Google_Ads_Reliability::save_order_context($click_order);
+check($click_order->get_meta('_mg_gads_gclid') === 'EAIaIQobChMI-abc_123', 'gclid is read from _gcl_aw');
+check($click_order->get_meta('_mg_gads_wbraid') === 'CjgKCQiA-wbraid_1', 'wbraid is read from _gcl_gb');
+check($click_order->get_meta('_mg_gads_gbraid') === '0AAAAAC-gbraid_1', 'gbraid is read from _gcl_ag');
+
+reset_request();
+$_COOKIE['_gcl_gs'] = '2.1.k1$i1796024230$u167907766';
+$source_only = order(702, 'wc_order_source', 'processing');
+MG_Google_Ads_Reliability::save_order_context($source_only);
+check($source_only->get_meta('_mg_gads_gclid') === '' && $source_only->get_meta('_mg_gads_gbraid') === '' && $source_only->get_meta('_mg_gads_wbraid') === '', 'The gad_source cookie is not stored as a click ID');
+
+reset_request();
+$_COOKIE['mg_gads_gclid'] = 'OwnCookie-1';
+$_COOKIE['_gcl_aw'] = 'GCL.1796024078.FromGtag-2';
+$own_first = order(703, 'wc_order_own', 'processing');
+MG_Google_Ads_Reliability::save_order_context($own_first);
+check($own_first->get_meta('_mg_gads_gclid') === 'OwnCookie-1', 'Our own landing cookie wins over the gtag.js cookie');
+
+check(MG_Google_Ads_Reliability::parse_gcl_cookie('GCL.1796024078.EAIaIQ-x.AbCdEf') === 'EAIaIQ-x', 'The click ID is the third part, not a trailing label');
+check(MG_Google_Ads_Reliability::parse_gcl_cookie('2.1.k0AAAAAC_x$i1796024236$u5') === '0AAAAAC_x', 'New format: the k field');
+check(MG_Google_Ads_Reliability::parse_gcl_cookie('2.1.i1796024236$u5') === '', 'New format without a k field');
+check(MG_Google_Ads_Reliability::parse_gcl_cookie('GCL.notatime.abc') === '', 'Old format needs a numeric timestamp');
+check(MG_Google_Ads_Reliability::parse_gcl_cookie('GCL.1796024078.<script>') === '', 'Unexpected characters are rejected');
+check(MG_Google_Ads_Reliability::parse_gcl_cookie('GCL.1796024078') === '', 'A value without a click ID is rejected');
+check(MG_Google_Ads_Reliability::parse_gcl_cookie('GA1.1.2055214234.1796024076') === '', 'Another cookie format is rejected');
+
+echo "Measurement: order key check, flag cookie, pending/waiting states, Meta dedup guard, block cart/checkout events, Google normalisation and click ID cookies passed.\n";
