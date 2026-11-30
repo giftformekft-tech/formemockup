@@ -6,6 +6,8 @@ if (!defined('ABSPATH')) {
 /** Read-only reporting from the authoritative WooCommerce order store. */
 class MG_Order_Attribution_Report {
     const BATCH_SIZE = 250;
+    /** Kampánynév a gclid nélküli Google Ads kattintásból érkezett rendeléseknek. */
+    const GOOGLE_ADS_UNTAGGED_CAMPAIGN = 'google_cpc (gclid nélkül)';
 
     public static function init() {
         add_action('wp_ajax_mg_order_attribution_report', array(__CLASS__, 'ajax_report'));
@@ -118,7 +120,7 @@ class MG_Order_Attribution_Report {
             $ids = array_map('intval', array_column($orders, 'id'));
             $id_list = implode(',', $ids); // Only database-provided integer IDs.
             $prefix = '_' . trim((string) apply_filters('wc_order_attribution_tracking_field_prefix', 'wc_order_attribution_'), '_') . '_';
-            $fields = array('utm_source', 'utm_medium', 'utm_campaign', 'source_type', 'referrer');
+            $fields = array('utm_source', 'utm_medium', 'utm_campaign', 'source_type', 'referrer', 'session_entry');
             $keys = array_map(function ($field) use ($prefix) { return $prefix . $field; }, $fields);
             if (!$hpos) {
                 $keys = array_merge($keys, array('_order_total', '_order_currency'));
@@ -154,10 +156,20 @@ class MG_Order_Attribution_Report {
                 foreach ($fields as $field) {
                     $attribution[$field] = self::clean_value($data[$prefix . $field] ?? '');
                 }
+                // A belépő URL-t nyersen vizsgáljuk: a szövegtisztítás a
+                // százalékkódolt részeket kivágná belőle.
+                $attribution['session_entry'] = $data[$prefix . 'session_entry'] ?? '';
                 $date = new DateTimeImmutable($order['created'], new DateTimeZone('UTC'));
-                $facts[] = array_merge(self::classify($attribution), array(
+                $class = self::classify($attribution);
+                $campaign = $attribution['utm_campaign'];
+                if ($campaign === '' && $class['channel'] === 'paid' && self::is_google_ads_landing($attribution['session_entry'])) {
+                    // Külön sorban látszik, mennyi hirdetésből jött rendelést
+                    // mutatott a WooCommerce más forrásúnak.
+                    $campaign = self::GOOGLE_ADS_UNTAGGED_CAMPAIGN;
+                }
+                $facts[] = array_merge($class, array(
                     'day' => $date->setTimezone(wp_timezone())->format('Y-m-d'),
-                    'campaign' => $attribution['utm_campaign'],
+                    'campaign' => $campaign,
                     // Never combine an unknown currency with the shop's current currency.
                     'currency' => strtoupper(self::clean_value($hpos ? $order['currency'] : ($data['_order_currency'] ?? ''))) ?: 'UNKNOWN',
                     'gross' => self::money_units($hpos ? $order['amount'] : ($data['_order_total'] ?? '0')),
@@ -235,7 +247,37 @@ class MG_Order_Attribution_Report {
         } elseif ($type === 'referral' || $medium === 'referral') {
             $channel = 'referral';
         }
+        // A WooCommerce forráskövetője a Google Ads kattintást csak a `gclid`
+        // paraméterről ismeri fel. Az iOS-es és alkalmazásból jövő kattintások
+        // `gbraid` / `wbraid` azonosítót kapnak, vagy csak a `gad_source` jelzőt:
+        // ezeket a hivatkozó oldal alapján organikus Google-nek, hivatkozásnak
+        // vagy közvetlen forgalomnak könyveli. Ha a WooCommerce nem talált
+        // UTM-címkét, a munkamenet belépő URL-je dönt.
+        if ($channel !== 'paid' && in_array($type, array('organic', 'referral', 'typein'), true)
+            && self::is_google_ads_landing($data['session_entry'] ?? '')) {
+            $platform = 'google';
+            $channel = 'paid';
+        }
         return array('platform' => $platform, 'channel' => $channel);
+    }
+
+    /**
+     * Google Ads kattintásból érkezett-e a látogató erre az URL-re?
+     *
+     * Az automatikus címkézés a `gclid`, `gbraid`, `wbraid` kattintásazonosítók
+     * egyikét és/vagy a `gad_source`, `gad_campaignid` jelzőt fűzi a cél-URL-hez.
+     */
+    public static function is_google_ads_landing($url) {
+        if (!is_scalar($url)) {
+            return false;
+        }
+        $url = (string) $url;
+        $start = strpos($url, '?');
+        if ($start === false) {
+            return false;
+        }
+        $query = explode('#', substr($url, $start + 1), 2)[0];
+        return (bool) preg_match('/(?:^|&)(?:gclid|gbraid|wbraid|gad_source|gad_campaignid)=[^&]/i', $query);
     }
 
     public static function aggregate(array $facts) {

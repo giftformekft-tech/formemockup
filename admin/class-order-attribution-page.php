@@ -47,7 +47,7 @@ class MG_Order_Attribution_Page {
                 <label>Platform<select id="mg-attribution-platform" disabled><option value="">Összes platform</option></select></label>
                 <label>Kampány<select id="mg-attribution-campaign" disabled><option value="">Összes kampány</option></select></label>
                 <label>Forgalom típusa<select id="mg-attribution-channel" disabled>
-                    <option value="">Minden forgalom</option><option value="paid">Fizetett hirdetés (UTM alapján)</option>
+                    <option value="">Minden forgalom</option><option value="paid">Fizetett hirdetés (UTM vagy hirdetéskattintás alapján)</option>
                     <option value="organic">Organikus keresés</option><option value="referral">Hivatkozás / közösségi</option>
                     <option value="email">E-mail</option><option value="direct">Közvetlen</option><option value="unknown">Ismeretlen</option>
                     <option value="other">Egyéb címkézett</option><option value="admin">Adminban létrehozott</option>
@@ -73,7 +73,7 @@ class MG_Order_Attribution_Page {
                 <p>A Feldolgozás alatt, Gyártás alatt, Teljesítve és Visszatérítve állapotú rendeléseket számoljuk, továbbá a WooCommerce által kifizetettként kezelt egyedi állapotokat. A függő, sikertelen és lemondott rendelések kimaradnak. A vásárlások száma a visszatérített rendeléseket is tartalmazza.</p>
                 <p>A bevétel a kedvezmények utáni bruttó rendelésérték szállítással együtt, a rögzített visszatérítések levonásával. A visszatérítés az eredeti rendelés időszakát módosítja. Eltérő pénznemeket külön mutatunk.</p>
                 <p>A bontás a rendelés létrehozásának idejét és a webshop időzónáját használja. A hét hétfőn kezdődik. A régi, forrásadat nélküli rendeléseket Ismeretlen forrásként mutatjuk; kampányadatot nem pótolunk visszamenőleg.</p>
-                <p>A Facebook vagy Google forrás önmagában nem bizonyít fizetett hirdetést. A Fizetett hirdetés szűrő az UTM-médiumot (például paid_social vagy cpc) használja. A WooCommerce munkamenethez kötött forrásadata eltérhet a hirdetéskezelő számaitól. Hirdetési költséget és megtérülést ez a kimutatás nem tartalmaz.</p>
+                <p>A Facebook vagy Google forrás önmagában nem bizonyít fizetett hirdetést. A Fizetett hirdetés szűrő az UTM-médiumot (például paid_social vagy cpc) használja. A WooCommerce a Google Ads kattintást csak a <code>gclid</code> paraméterről ismeri fel; az iPhone-ról és alkalmazásból érkező kattintások <code>gbraid</code> / <code>wbraid</code> azonosítóját vagy a puszta <code>gad_source</code> jelzőt nem, ezért ezeket organikus Google-nek, hivatkozásnak vagy közvetlen forgalomnak menti. A kimutatás az ilyen rendelést a munkamenet belépő URL-je alapján Google fizetett hirdetésnek számolja, a Kampányok táblában „<?php echo esc_html(MG_Order_Attribution_Report::GOOGLE_ADS_UNTAGGED_CAMPAIGN); ?>” néven; a WooCommerce saját Eredet oszlopa ettől nem változik. A WooCommerce munkamenethez kötött forrásadata eltérhet a hirdetéskezelő számaitól. Hirdetési költséget és megtérülést ez a kimutatás nem tartalmaz.</p>
             </details>
             <noscript><p>A statisztika megjelenítéséhez engedélyezd a JavaScriptet.</p></noscript>
         </div>

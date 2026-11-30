@@ -166,6 +166,50 @@ same('facebook.com.evil.test', MG_Order_Attribution_Report::classify(source('fac
 same('unknown', MG_Order_Attribution_Report::classify(array())['platform'], 'Missing source is not direct');
 same('', MG_Order_Attribution_Report::clean_value('(none)'), 'Missing campaign sentinel');
 same('admin', MG_Order_Attribution_Report::classify(source('', '', '', 'admin'))['platform'], 'Admin orders are identified');
+
+// Google Ads clicks without a gclid: WooCommerce only understands gclid, so it
+// stores these as organic, referral or direct. The values below are what
+// sourcebuster wrote on the live shop for such landing URLs.
+$entry = 'https://shop.test/termek/minta-ferfi-polo/';
+$ads_click = function ($query, $type = 'organic', $source = 'google', $medium = 'organic') use ($entry) {
+    return MG_Order_Attribution_Report::classify(source($source, $medium, '', $type) + array('session_entry' => $entry . $query));
+};
+same(array('platform' => 'google', 'channel' => 'paid'), $ads_click('?gbraid=0AAAAAC&gad_source=1&gad_campaignid=123'), 'gbraid click is a Google ad, not organic');
+same(array('platform' => 'google', 'channel' => 'paid'), $ads_click('?wbraid=CjgKCQ&gad_source=1'), 'wbraid click is a Google ad, not organic');
+same(array('platform' => 'google', 'channel' => 'paid'), $ads_click('?gad_source=1&gad_campaignid=123'), 'Ad click whose click ID was stripped is still a Google ad');
+same(array('platform' => 'google', 'channel' => 'paid'), $ads_click('?mg_type=bogre&GBRAID=0AAAAAC#reviews'), 'Ad parameter after another one, any letter case');
+same(array('platform' => 'google', 'channel' => 'paid'), $ads_click('?gbraid=0AAAAAC', 'typein', '(direct)', '(none)'), 'In-app ad click without a referrer is not direct');
+same(array('platform' => 'google', 'channel' => 'paid'), $ads_click('?wbraid=CjgKCQ', 'referral', 'youtube.com', 'referral'), 'Ad click from a Google property is not a referral');
+same('organic', $ads_click('')['channel'], 'Google search visit without ad parameters stays organic');
+same('organic', $ads_click('?mg_type=bogre&notgclid=1&xgad_source=1')['channel'], 'Look-alike parameter names are not ad clicks');
+same('organic', $ads_click('?gad_source=&gbraid=')['channel'], 'Empty ad parameters are not ad clicks');
+same('organic', $ads_click('#gclid=abc')['channel'], 'Fragment is not a query string');
+same('email', $ads_click('?gad_source=1', 'utm', 'newsletter', 'email')['channel'], 'Explicit UTM tags are never overridden');
+same(false, MG_Order_Attribution_Report::is_google_ads_landing(array('gclid=1')), 'Non-scalar entry URL rejected');
+
+// The same decision from stored orders, in both order stores.
+$sql = '';
+fixture_order(601, '2026-07-10 10:00:00', 9000, 'HUF', source('google', 'organic', '', 'organic') + array('session_entry' => $entry . '?gbraid=0AAAAAC%2Bx&gad_source=1'));
+fixture_order(602, '2026-07-10 11:00:00', 7000, 'HUF', source('google', 'organic', '', 'organic') + array('session_entry' => $entry));
+fixture_order(603, '2026-07-10 12:00:00', 5000, 'HUF', source('google', 'cpc', 'google_cpc') + array('session_entry' => $entry . '?gclid=EAIaIQ'));
+fixture_order(604, '2026-07-10 13:00:00', 3000, 'HUF', source('(direct)', '(none)', '(none)', 'typein') + array('session_entry' => $entry . '?wbraid=CjgKCQ'));
+$wpdb->run($sql, 'exec');
+foreach (array(false, true) as $hpos) {
+    \Automattic\WooCommerce\Utilities\OrderUtil::$hpos = $hpos;
+    $july = MG_Order_Attribution_Report::read_batch(array('from' => '2026-07-10', 'to' => '2026-07-10'));
+    $by_campaign = array();
+    foreach ($july['rows'] as $row) {
+        $by_campaign[$row['platform'] . '|' . $row['channel'] . '|' . $row['campaign']] = array($row['orders'], $row['gross']);
+    }
+    ksort($by_campaign);
+    same(array(
+        'google|organic|' => array(1, 70000000),
+        'google|paid|google_cpc' => array(1, 50000000),
+        'google|paid|' . MG_Order_Attribution_Report::GOOGLE_ADS_UNTAGGED_CAMPAIGN => array(2, 120000000),
+    ), $by_campaign, 'Stored gbraid/wbraid orders are counted as Google ads under their own campaign row');
+}
+\Automattic\WooCommerce\Utilities\OrderUtil::$hpos = true;
+
 $spring = MG_Order_Attribution_Report::parse_range(array('from' => '2026-03-29', 'to' => '2026-03-29'));
 same(23 * 3600, strtotime($spring['until']) - strtotime($spring['from']), 'Spring DST day has 23 hours');
 $autumn = MG_Order_Attribution_Report::parse_range(array('from' => '2026-10-25', 'to' => '2026-10-25'));
