@@ -193,6 +193,9 @@ fixture_order(601, '2026-07-10 10:00:00', 9000, 'HUF', source('google', 'organic
 fixture_order(602, '2026-07-10 11:00:00', 7000, 'HUF', source('google', 'organic', '', 'organic') + array('session_entry' => $entry));
 fixture_order(603, '2026-07-10 12:00:00', 5000, 'HUF', source('google', 'cpc', 'google_cpc') + array('session_entry' => $entry . '?gclid=EAIaIQ'));
 fixture_order(604, '2026-07-10 13:00:00', 3000, 'HUF', source('(direct)', '(none)', '(none)', 'typein') + array('session_entry' => $entry . '?wbraid=CjgKCQ'));
+// One campaign whose name reached the shop with "+" and with "%20" for its spaces.
+fixture_order(605, '2026-07-10 14:00:00', 2000, 'HUF', source('facebook', 'paid_social', 'retarget+forme+4.0'));
+fixture_order(606, '2026-07-10 15:00:00', 1000, 'HUF', source('facebook', 'paid_social', 'retarget forme 4.0'));
 $wpdb->run($sql, 'exec');
 foreach (array(false, true) as $hpos) {
     \Automattic\WooCommerce\Utilities\OrderUtil::$hpos = $hpos;
@@ -203,12 +206,17 @@ foreach (array(false, true) as $hpos) {
     }
     ksort($by_campaign);
     same(array(
+        'facebook|paid|retarget forme 4.0' => array(2, 30000000),
         'google|organic|' => array(1, 70000000),
         'google|paid|google_cpc' => array(1, 50000000),
         'google|paid|' . MG_Order_Attribution_Report::GOOGLE_ADS_UNTAGGED_CAMPAIGN => array(2, 120000000),
     ), $by_campaign, 'Stored gbraid/wbraid orders are counted as Google ads under their own campaign row');
 }
 \Automattic\WooCommerce\Utilities\OrderUtil::$hpos = true;
+
+same('Új „Értékesítés” kampány', MG_Order_Attribution_Report::clean_campaign('Új+„Értékesítés”+kampány'), 'Plus signs in a campaign name are spaces');
+same('vicces meme 2026', MG_Order_Attribution_Report::clean_campaign(' vicces++meme  2026 '), 'Repeated separators collapse');
+same('', MG_Order_Attribution_Report::clean_campaign(''), 'A missing campaign stays empty');
 
 $spring = MG_Order_Attribution_Report::parse_range(array('from' => '2026-03-29', 'to' => '2026-03-29'));
 same(23 * 3600, strtotime($spring['until']) - strtotime($spring['from']), 'Spring DST day has 23 hours');

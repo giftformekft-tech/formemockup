@@ -161,7 +161,7 @@ class MG_Order_Attribution_Report {
                 $attribution['session_entry'] = $data[$prefix . 'session_entry'] ?? '';
                 $date = new DateTimeImmutable($order['created'], new DateTimeZone('UTC'));
                 $class = self::classify($attribution);
-                $campaign = $attribution['utm_campaign'];
+                $campaign = self::clean_campaign($attribution['utm_campaign']);
                 if ($campaign === '' && $class['channel'] === 'paid' && self::is_google_ads_landing($attribution['session_entry'])) {
                     // Külön sorban látszik, mennyi hirdetésből jött rendelést
                     // mutatott a WooCommerce más forrásúnak.
@@ -193,6 +193,19 @@ class MG_Order_Attribution_Report {
         }
         $value = trim(sanitize_text_field((string) $value));
         return in_array(strtolower($value), array('', '(none)', '(not set)', 'null'), true) ? '' : $value;
+    }
+
+    /**
+     * Egy kampány egy sorban szerepeljen.
+     *
+     * A hirdetési rendszerek a kampánynév szóközeit hol `+`, hol `%20` alakban
+     * teszik az URL-be. A WooCommerce a `+` jelet nem alakítja vissza, ezért
+     * ugyanaz a kampány két néven („retarget+forme+4.0” és „retarget forme
+     * 4.0”) kerül a rendelésekre. A mentett értékből már nem dönthető el, hogy
+     * egy `+` szóköz volt-e vagy valódi pluszjel; a szóköz a jellemző.
+     */
+    public static function clean_campaign($value) {
+        return trim(preg_replace('/\s+/u', ' ', str_replace('+', ' ', (string) $value)));
     }
 
     /** Attribution is taken only from WooCommerce, never guessed from a Pixel cookie. */
