@@ -151,16 +151,46 @@ class MG_Image_Utils {
         }
     }
 
+    /** Defaults of the "Fekete kivétel" export (Beállítások → Képoptimalizálás). */
+    const BLACK_STRIP_DEFAULT_THRESHOLD  = 12.0;
+    const BLACK_STRIP_DEFAULT_SATURATION = 25.0;
+    /**
+     * Chroma (0-1) that always counts as neutral, whatever the brightness:
+     * compression noise in a black area (a few levels of hue) is still black.
+     */
+    const BLACK_STRIP_CHROMA_NOISE_FLOOR = 0.04;
+
+    /**
+     * Saved black-removal tuning, clamped to safe ranges.
+     *
+     * @return array{threshold: float, saturation: float}
+     */
+    public static function black_strip_settings() {
+        $saved = function_exists('get_option') ? get_option('mg_black_strip_settings', array()) : array();
+        if (!is_array($saved)) {
+            $saved = array();
+        }
+        $threshold  = isset($saved['threshold']) && is_numeric($saved['threshold']) ? (float) $saved['threshold'] : self::BLACK_STRIP_DEFAULT_THRESHOLD;
+        $saturation = isset($saved['saturation']) && is_numeric($saved['saturation']) ? (float) $saved['saturation'] : self::BLACK_STRIP_DEFAULT_SATURATION;
+        return array(
+            'threshold'  => max(1.0, min(50.0, $threshold)),
+            'saturation' => max(0.0, min(100.0, $saturation)),
+        );
+    }
+
     /**
      * "Fekete kivétel" export: makes only neutral (grayish) dark pixels
-     * transparent. A plain fuzz match against black is purely a distance
-     * test, so it also swallowed saturated dark colors (dark green #013220,
-     * navy, burgundy, brown). Here a pixel is removed only when it is both
-     * close to black (same RMS distance as the old fuzz match, so neutral
-     * grays behave as before) AND its chroma (max - min channel) is at most
-     * $max_chroma_percent, i.e. it carries no real hue.
+     * transparent. A pixel is removed only when both hold:
+     *  - it is close to black: RGB distance from black at most
+     *    $threshold_percent of the white distance (12% = neutral grays up to
+     *    about #1F1F1F; the old fixed 25% also took #404040 dark grays);
+     *  - it carries no real hue: its chroma (max - min channel) is at most
+     *    $max_saturation_percent of its brightest channel, or within the
+     *    noise floor. Being relative, a dim near-black blue such as #10101E
+     *    counts as colored, while the old fixed 10% chroma limit treated it
+     *    as gray.
      */
-    public static function strip_neutral_black_to_transparent($image, $fuzz_percent = 25.0, $max_chroma_percent = 10.0, $throw_on_error = false) {
+    public static function strip_neutral_black_to_transparent($image, $threshold_percent = self::BLACK_STRIP_DEFAULT_THRESHOLD, $max_saturation_percent = self::BLACK_STRIP_DEFAULT_SATURATION, $throw_on_error = false) {
         try {
             if (!($image instanceof Imagick) || !$image->getNumberImages()) {
                 throw new RuntimeException('Üres kép.');
@@ -170,8 +200,9 @@ class MG_Image_Utils {
             if (!$image->getImageAlphaChannel()) {
                 $image->setImageAlphaChannel(Imagick::ALPHACHANNEL_SET);
             }
-            $max_distance_sq = pow($fuzz_percent / 100, 2) * 3;
-            $max_chroma      = $max_chroma_percent / 100;
+            $max_distance_sq = pow($threshold_percent / 100, 2) * 3;
+            $max_saturation  = $max_saturation_percent / 100;
+            $noise_floor     = self::BLACK_STRIP_CHROMA_NOISE_FLOOR;
             for ($y = 0; $y < $height; $y++) {
                 $row = $image->exportImagePixels(0, $y, $width, 1, 'RGBA', Imagick::PIXEL_FLOAT);
                 if (!is_array($row) || count($row) !== $width * 4) {
@@ -183,10 +214,13 @@ class MG_Image_Utils {
                     $a = $row[$i + 3];
                     if ($a > 0) {
                         $r = $row[$i]; $g = $row[$i + 1]; $b = $row[$i + 2];
-                        if ($r * $r + $g * $g + $b * $b <= $max_distance_sq
-                            && max($r, $g, $b) - min($r, $g, $b) <= $max_chroma) {
-                            $a = 0.0;
-                            $changed = true;
+                        if ($r * $r + $g * $g + $b * $b <= $max_distance_sq) {
+                            $max_channel = max($r, $g, $b);
+                            $chroma      = $max_channel - min($r, $g, $b);
+                            if ($chroma <= $noise_floor || $chroma <= $max_saturation * $max_channel) {
+                                $a = 0.0;
+                                $changed = true;
+                            }
                         }
                     }
                     $alpha[] = $a;

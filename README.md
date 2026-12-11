@@ -525,6 +525,16 @@ követően. A második feketeeltávolítás után ismét véglegesíti az alfát
 Ezután következik a crop, a forgatás, a nyomtatási méretezés és a végső
 alfa-véglegesítés. Normál exportnál feketeeltávolítás nem fut.
 
+Egy pixel akkor tűnik el, ha közel van a feketéhez **és** nincs valódi színe.
+Mindkettő állítható: **Beállítások → Képoptimalizálás → Fekete kivétel**.
+- **Fekete küszöb** (alapból 12%): a feketétől mért távolság határa. 12%-nál a
+  szürkék kb. #1F1F1F-ig tűnnek el, a sötétszürkék (#303030–#404040) megmaradnak.
+  A korábbi fix érték 25% volt.
+- **Színesség határ** (alapból 25%): a színesség (legnagyobb − legkisebb csatorna)
+  a pixel legvilágosabb csatornájához mérve. Ha ennél nagyobb, a pixel színnek
+  számít, és megmarad, így a sötét, fakó színek (pl. #10101E) sem tűnnek el.
+  A 4% alatti színesség (tömörítési zaj a fekete részekben) mindig feketének számít.
+
 Ellenőrzések: `php -d extension=zip tests/ai-print-export-test.php`,
 `php tests/custom-fields-cart-test.php`, `node tests/order-export-script-test.js`.
 Valódi böngészős varázslóteszt (Playwright + Chromium szükséges):

@@ -3,6 +3,8 @@
 define('ABSPATH', __DIR__);
 define('HOUR_IN_SECONDS', 3600);
 function __($value, $domain = '') { return $value; }
+$mg_options = array();
+function get_option($name, $default = false) { return array_key_exists($name, $GLOBALS['mg_options']) ? $GLOBALS['mg_options'][$name] : $default; }
 $target_cm = 1.016;
 function mgsc_get_print_height_cm($type, $size) { return $GLOBALS['target_cm']; }
 require_once dirname(__DIR__) . '/includes/class-image-utils.php';
@@ -100,35 +102,73 @@ try {
         $roundtrip->exportImagePixels(0,0,2,2,'RGBA',Imagick::PIXEL_CHAR) ===
         $mono->exportImagePixels(0,0,2,2,'RGBA',Imagick::PIXEL_CHAR), 'format conversion preserves every decoded pixel and transparency');
     $roundtrip->clear(); $mono->clear();
-    // Saturated dark colors (dark green, navy, burgundy, brown) are not
-    // black and must survive; neutral near-blacks and dark grays still go.
-    $palette = array(
-        'keep' => array(array(1,50,32), array(0,77,0), array(0,86,63), array(11,61,11), array(27,77,27), array(47,79,47), array(0,51,0), array(0,64,0), array(25,25,112), array(0,0,128), array(75,0,0), array(61,43,31)),
-        'drop' => array(array(0,0,0), array(10,10,10), array(26,26,26), array(35,31,32), array(51,51,51), array(63,63,63), array(20,28,22)),
+    // Default tuning (12% threshold, 25% relative saturation): only true
+    // near-blacks go. Dark grays, near-black tinted colors and saturated dark
+    // colors (dark green, navy, burgundy, brown) are kept.
+    $strip_swatch = function (array $keep, array $drop, array $args, $label) {
+        $count = count($keep) + count($drop);
+        $swatch = new Imagick();
+        $swatch->newImage($count, 1, new ImagickPixel('transparent'), 'png');
+        $bytes = array();
+        foreach (array_merge($keep, $drop) as $rgb) array_push($bytes, $rgb[0], $rgb[1], $rgb[2], 255);
+        $swatch->importImagePixels(0, 0, $count, 1, 'RGBA', Imagick::PIXEL_CHAR, $bytes);
+        MG_Image_Utils::strip_neutral_black_to_transparent($swatch, ...$args);
+        $after = $swatch->exportImagePixels(0, 0, $count, 1, 'RGBA', Imagick::PIXEL_CHAR);
+        for ($i = 0; $i < $count; $i++) {
+            $rgb = sprintf('#%02x%02x%02x', $bytes[$i * 4], $bytes[$i * 4 + 1], $bytes[$i * 4 + 2]);
+            verify(array_slice($after, $i * 4, 3) === array_slice($bytes, $i * 4, 3), $label . ': black removal never alters RGB of ' . $rgb);
+            verify($i < count($keep) ? $after[$i * 4 + 3] === 255 : $after[$i * 4 + 3] === 0, $label . ': ' . ($i < count($keep) ? 'kept ' : 'removed ') . $rgb);
+        }
+        $swatch->clear();
+    };
+    $defaults = MG_Image_Utils::black_strip_settings();
+    verify($defaults === array('threshold' => 12.0, 'saturation' => 25.0), 'unsaved settings use the 12% / 25% defaults');
+    $strip_swatch(
+        array(array(1,50,32), array(0,77,0), array(0,86,63), array(11,61,11), array(27,77,27), array(47,79,47), array(0,51,0), array(0,64,0), array(25,25,112), array(0,0,128), array(75,0,0), array(61,43,31),
+            array(32,32,32), array(51,51,51), array(63,63,63), array(35,31,32), array(16,16,30), array(0,0,51)),
+        array(array(0,0,0), array(10,10,10), array(26,26,26), array(30,30,30), array(20,28,22), array(8,4,12)),
+        array($defaults['threshold'], $defaults['saturation'], true),
+        'default'
     );
-    $swatch = new Imagick();
-    $count = count($palette['keep']) + count($palette['drop']);
-    $swatch->newImage($count, 1, new ImagickPixel('transparent'), 'png');
-    $bytes = array();
-    foreach (array_merge($palette['keep'], $palette['drop']) as $rgb) array_push($bytes, $rgb[0], $rgb[1], $rgb[2], 255);
-    $swatch->importImagePixels(0, 0, $count, 1, 'RGBA', Imagick::PIXEL_CHAR, $bytes);
-    MG_Image_Utils::strip_neutral_black_to_transparent($swatch, 25.0, 10.0, true);
-    $after = $swatch->exportImagePixels(0, 0, $count, 1, 'RGBA', Imagick::PIXEL_CHAR);
-    $kept = count($palette['keep']);
-    for ($i = 0; $i < $count; $i++) {
-        $rgb = sprintf('#%02x%02x%02x', $bytes[$i * 4], $bytes[$i * 4 + 1], $bytes[$i * 4 + 2]);
-        verify(array_slice($after, $i * 4, 3) === array_slice($bytes, $i * 4, 3), 'black removal never alters RGB of ' . $rgb);
-        verify($i < $kept ? $after[$i * 4 + 3] === 255 : $after[$i * 4 + 3] === 0, ($i < $kept ? 'dark color kept: ' : 'near-black removed: ') . $rgb);
-    }
-    $swatch->clear();
+    // A higher threshold reaches the dark grays again; relative saturation
+    // still protects tinted dark colors the old fixed 10% chroma removed.
+    $strip_swatch(
+        array(array(0,51,0), array(42,42,64), array(48,36,30)),
+        array(array(51,51,51), array(63,63,63), array(35,31,32), array(58,52,52)),
+        array(25.0, 25.0, true),
+        '25% threshold'
+    );
+    $mg_options['mg_black_strip_settings'] = array('threshold' => '18', 'saturation' => '40');
+    verify(MG_Image_Utils::black_strip_settings() === array('threshold' => 18.0, 'saturation' => 40.0), 'saved settings are used');
+    $mg_options['mg_black_strip_settings'] = array('threshold' => '500', 'saturation' => '-3');
+    verify(MG_Image_Utils::black_strip_settings() === array('threshold' => 50.0, 'saturation' => 0.0), 'saved settings are clamped to safe ranges');
+    $mg_options['mg_black_strip_settings'] = 'garbage';
+    verify(MG_Image_Utils::black_strip_settings() === $defaults, 'invalid saved settings fall back to defaults');
+    $mg_options['mg_black_strip_settings'] = array('threshold' => '30', 'saturation' => '25');
+    $target_cm = 0.0;
+    $gray = new Imagick();
+    $gray->newImage(3, 1, new ImagickPixel('transparent'), 'png');
+    $gray->importImagePixels(0, 0, 3, 1, 'RGBA', Imagick::PIXEL_CHAR, array(255,255,255,255, 60,60,60,255, 255,255,255,255));
+    $gray_path = $dir . '/gray.png';
+    $gray->writeImage($gray_path);
+    $gray->clear();
+    $cache = array();
+    $gray_export = new Imagick($prepare->invokeArgs(null, array($gray_path, 'polo', 'M', &$cache, &$temps, false, true)));
+    verify($gray_export->getImagePixelColor(1, 0)->getColor(true)['a'] < 0.01, 'export applies the saved threshold (#3c3c3c removed at 30%)');
+    $gray_export->clear();
+    $mg_options['mg_black_strip_settings'] = array();
+    $cache = array();
+    $gray_export = new Imagick($prepare->invokeArgs(null, array($gray_path, 'polo', 'M', &$cache, &$temps, false, true)));
+    verify($gray_export->getImagePixelColor(1, 0)->getColor(true)['a'] > 0.99, 'default export keeps the #3c3c3c dark gray');
+    $gray_export->clear();
     $rgb_only = new Imagick();
     $rgb_only->newImage(2, 1, new ImagickPixel('black'), 'png');
     $rgb_only->setImageAlphaChannel(Imagick::ALPHACHANNEL_DEACTIVATE);
-    MG_Image_Utils::strip_neutral_black_to_transparent($rgb_only, 25.0, 10.0, true);
+    MG_Image_Utils::strip_neutral_black_to_transparent($rgb_only, 12.0, 25.0, true);
     verify(max($rgb_only->exportImagePixels(0, 0, 2, 1, 'A', Imagick::PIXEL_CHAR)) === 0, 'images without alpha channel get black removed too');
     $rgb_only->clear();
     try {
-        MG_Image_Utils::strip_neutral_black_to_transparent(new Imagick(), 25.0, 10.0, true);
+        MG_Image_Utils::strip_neutral_black_to_transparent(new Imagick(), 12.0, 25.0, true);
         throw new Exception('Empty image should fail the strict final color pass');
     } catch (RuntimeException $e) {
         verify(str_contains($e->getMessage(), 'Nem sikerült'), 'final color pass reports native failures instead of silently exporting');
@@ -139,7 +179,8 @@ try {
         $before_signature = $actual->getImageSignature();
         $original = clone $actual;
         MG_Image_Utils::threshold_alpha_binary($actual);
-        MG_Image_Utils::strip_neutral_black_to_transparent($actual, 25.0, 10.0, true);
+        $tuning = MG_Image_Utils::black_strip_settings();
+        MG_Image_Utils::strip_neutral_black_to_transparent($actual, $tuning['threshold'], $tuning['saturation'], true);
         MG_Image_Utils::threshold_alpha_binary($actual);
         verify($before_dark > 0 && dark_pixels($actual) === 0, 'attached export: all ' . $before_dark . ' near-black opaque pixels removed in memory');
         $preserved = true;

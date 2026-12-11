@@ -145,6 +145,15 @@ class MG_Settings_Page {
                 ));
                 echo '<div class="notice notice-success is-dismissible"><p>Képoptimalizálás beállítások elmentve.</p></div>';
             }
+            if (isset($_POST['mg_black_strip_nonce']) && wp_verify_nonce($_POST['mg_black_strip_nonce'], 'mg_save_black_strip')) {
+                $threshold  = isset($_POST['black_strip_threshold']) && is_numeric($_POST['black_strip_threshold']) ? (float) $_POST['black_strip_threshold'] : MG_Image_Utils::BLACK_STRIP_DEFAULT_THRESHOLD;
+                $saturation = isset($_POST['black_strip_saturation']) && is_numeric($_POST['black_strip_saturation']) ? (float) $_POST['black_strip_saturation'] : MG_Image_Utils::BLACK_STRIP_DEFAULT_SATURATION;
+                update_option('mg_black_strip_settings', array(
+                    'threshold'  => max(1.0, min(50.0, $threshold)),
+                    'saturation' => max(0.0, min(100.0, $saturation)),
+                ));
+                echo '<div class="notice notice-success is-dismissible"><p>Fekete kivétel beállítások elmentve.</p></div>';
+            }
         }
 
         // Frontend Tab Saves
@@ -466,6 +475,30 @@ class MG_Settings_Page {
                 </tr>
             </table>
             <?php submit_button('Képoptimalizálás mentése'); ?>
+        </form>
+
+        <?php $black_strip = MG_Image_Utils::black_strip_settings(); ?>
+        <h2>Fekete kivétel (nyomat export)</h2>
+        <p>A <strong>Minták letöltése (ZIP)</strong> „Fekete nélkül” módja a fekete ruhák nyomatain átlátszóvá teszi a majdnem fekete részeket. Ezzel állítható, mennyire legyen szigorú.</p>
+        <form method="post">
+            <?php wp_nonce_field('mg_save_black_strip', 'mg_black_strip_nonce'); ?>
+            <table class="form-table">
+                <tr>
+                    <th scope="row">Fekete küszöb</th>
+                    <td>
+                        <input type="number" name="black_strip_threshold" min="1" max="50" step="0.5" value="<?php echo esc_attr($black_strip['threshold']); ?>" class="small-text" /> %
+                        <p class="description">Milyen közel legyen egy pixel a feketéhez, hogy eltűnjön. Alapérték: <?php echo esc_html(MG_Image_Utils::BLACK_STRIP_DEFAULT_THRESHOLD); ?>% (szürkében kb. #1F1F1F-ig). 25% kb. #404040-ig viszi a sötétszürkéket is.</p>
+                    </td>
+                </tr>
+                <tr>
+                    <th scope="row">Színesség határ</th>
+                    <td>
+                        <input type="number" name="black_strip_saturation" min="0" max="100" step="1" value="<?php echo esc_attr($black_strip['saturation']); ?>" class="small-text" /> %
+                        <p class="description">A pixel saját világosságához mért színesség: ha ennél színesebb, akkor színnek számít, és megmarad (pl. sötétkék, sötétzöld, bordó). Alapérték: <?php echo esc_html(MG_Image_Utils::BLACK_STRIP_DEFAULT_SATURATION); ?>%. Kisebb érték = több sötét szín marad meg.</p>
+                    </td>
+                </tr>
+            </table>
+            <?php submit_button('Fekete kivétel mentése'); ?>
         </form>
         <?php
     }

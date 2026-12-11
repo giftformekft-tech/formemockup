@@ -130,7 +130,9 @@ class MG_Image_Utils {
         self::$defringed++;
         self::$defringe_resize_positions[] = Imagick::$resize_calls;
     }
-    public static function strip_neutral_black_to_transparent($image, ...$args) { self::$stripped++; }
+    public static $strip_args = array();
+    public static function black_strip_settings() { return array('threshold' => 9.0, 'saturation' => 30.0); }
+    public static function strip_neutral_black_to_transparent($image, ...$args) { self::$stripped++; self::$strip_args[] = array_slice($args, 0, 2); }
     public static function trim_transparent_bounds($image) {}
     public static function rotate_portrait_to_landscape($image) {}
     public static function rotate_landscape_to_portrait($image) {}
@@ -380,6 +382,7 @@ try {
     check(MG_Image_Utils::$defringe_resize_positions === array(), 'enlargement runs without fringe correction');
     $zip->close();
     check(MG_Image_Utils::$stripped === 4, 'black garment export removes black before sizing and again after final alpha');
+    check(MG_Image_Utils::$strip_args === array_fill(0, 4, array(9.0, 30.0)), 'both black-removal passes use the saved threshold and saturation');
     check(!file_exists($test_dir . '/mg-ai-print-' . $actions[0][1][0] . '.png'), 'completed export removes generated temporary PNG');
     // The export runs to the end; generated images are reviewed afterwards and can be regenerated.
     $approval_job = make_job('approval', array($tasks[0], $tasks[1]));

@@ -1260,8 +1260,9 @@ class MG_Order_Design_Download {
             if (method_exists($image, 'stripImage')) {
                 $image->stripImage();
             }
-            if ($strip_black) {
-                MG_Image_Utils::strip_neutral_black_to_transparent($image);
+            $black_strip = $strip_black ? MG_Image_Utils::black_strip_settings() : null;
+            if ($black_strip) {
+                MG_Image_Utils::strip_neutral_black_to_transparent($image, $black_strip['threshold'], $black_strip['saturation']);
             }
             // stripImage() above removes the original upload's resolution tag
             // (often 96 DPI), which RIP software like CADlink can rely on to
@@ -1279,9 +1280,9 @@ class MG_Order_Design_Download {
             // black-removal pass and the final bounds calculation.
             MG_Image_Utils::threshold_alpha_binary($image, 128);
 
-            if ($strip_black) {
+            if ($black_strip) {
                 // Clear dark remnants revealed by binary alpha.
-                MG_Image_Utils::strip_neutral_black_to_transparent($image, 25.0, 10.0, true);
+                MG_Image_Utils::strip_neutral_black_to_transparent($image, $black_strip['threshold'], $black_strip['saturation'], true);
                 MG_Image_Utils::threshold_alpha_binary($image, 128);
             }
 
