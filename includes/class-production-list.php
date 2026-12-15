@@ -124,7 +124,7 @@ class MG_Production_List {
      * the "Minták letöltése (ZIP)" export numbers its files in.
      *
      * @param int[] $order_ids
-     * @return array<int,array{id:int,number:string,date:string,items:array<int,array<string,mixed>>}>
+     * @return array<int,array{id:int,number:string,date:string,note:string,items:array<int,array<string,mixed>>}>
      */
     public static function collect(array $order_ids) {
         $orders = array();
@@ -164,6 +164,7 @@ class MG_Production_List {
                 'id'     => (int) $order->get_id(),
                 'number' => (string) $order->get_order_number(),
                 'date'   => $date ? $date->format('Y.m.d.') : '',
+                'note'   => self::plain($order->get_customer_note()),
                 'items'  => $items,
             );
         }
@@ -499,6 +500,12 @@ class MG_Production_List {
                 $rows[] = $row;
             }
 
+            // What the customer wrote at checkout closes the order's block.
+            $note_width = $right - $left - self::COLUMNS['order'] - 3.0;
+            $note_lines = !empty($order['note']) ? $pdf->wrap($order['note'], $note_width, 9, 'regular', 5) : array();
+            $note_height = $note_lines ? 2.0 + count($note_lines) * 4.0 + 1.4 : 0.0;
+            $block_height += $note_height;
+
             // An order stays on one page whenever it can.
             if ($y > $body_top && $y + $block_height > $body_bottom && $block_height <= $body_bottom - $body_top) {
                 $new_page();
@@ -511,8 +518,25 @@ class MG_Production_List {
                 }
                 self::draw_row($pdf, $order, $row, $index, $total, $left, $y, $spent);
                 $y += $row['height'];
-                $last = $index === $total - 1;
+                $last = $index === $total - 1 && !$note_lines;
                 $pdf->line($left, $y, $right, $y, $last ? 1.0 : 0.3, $last ? 0.0 : 0.6);
+            }
+
+            if ($note_lines) {
+                if ($y > $body_top && $y + $note_height > $body_bottom) {
+                    $new_page();
+                }
+                $pdf->rect($left, $y, $right - $left, $note_height, 0.93, null);
+                // Carried over to a new page, the note says whose it is.
+                $label = $y <= $body_top ? '#' . $order['number'] . ' ' . __('megj.', 'mgdtp') : __('Megjegyzés', 'mgdtp');
+                $pdf->text($left + 1.5, $y + 5.0, $pdf->fit($label, self::COLUMNS['order'] - 2.0, 8, 'bold'), 8, 'bold');
+                $text_y = $y + 2.0 + 3.0;
+                foreach ($note_lines as $line) {
+                    $pdf->text($left + self::COLUMNS['order'] + 1.5, $text_y, $line, 9, 'regular');
+                    $text_y += 4.0;
+                }
+                $y += $note_height;
+                $pdf->line($left, $y, $right, $y, 1.0);
             }
         }
 

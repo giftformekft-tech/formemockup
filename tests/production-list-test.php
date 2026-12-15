@@ -74,8 +74,9 @@ class WC_Order_Item_Product {
     }
 }
 class Test_Order {
-    public $id; public $created; public $items;
+    public $id; public $created; public $items; public $note = '';
     public function __construct($id, $created, array $items) { $this->id = $id; $this->created = $created; $this->items = $items; }
+    public function get_customer_note() { return $this->note; }
     public function get_id() { return $this->id; }
     public function get_order_number() { return (string) $this->id; }
     public function get_date_created() { return new DateTime($this->created); }
@@ -159,6 +160,8 @@ $orders[5004] = new Test_Order(5004, '2026-12-15 08:00:00', array(
     new WC_Order_Item_Product(9, 'Horgász póló', 1, 11, $variant('ferfi-polo', 'Férfi póló', 'fekete', 'Fekete', 'S')),
 ));
 
+$orders[5002]->note = "Kérem péntekig küldjék el, szülinapra lesz!\n  Ha a rózsaszín nincs, jó a <b>fehér</b> is.";
+
 // 1. Rows: oldest order first, labels from the catalog, notes, skipped lines.
 $list = MG_Production_List::collect(array(5004, 5002, 5003, 5001, 4040));
 check(array_column($list, 'number') === array('5001', '5002', '5003', '5004'), 'orders sorted by date, unknown order ignored');
@@ -172,6 +175,8 @@ $mug = $list[2]['items'][0];
 check($mug['type'] === 'Bögre' && $mug['color'] === 'Fehér' && $mug['size'] === '3 dl' && $mug['design_path'] === '', 'deleted type falls back to the saved labels');
 $outlet = $list[2]['items'][1];
 check(strpos($outlet['notes'][0], 'OUTLET') === 0 && $outlet['design_path'] === '', 'outlet line marked, no design');
+
+check($list[1]['note'] === 'Kérem péntekig küldjék el, szülinapra lesz! Ha a rózsaszín nincs, jó a fehér is.' && $list[0]['note'] === '', 'customer note kept as one plain line, empty when there is none');
 
 // 1b. Summary: the same garment added up across orders, sizes in shelf order, outlet apart.
 $summary = MG_Production_List::summarize($list);
@@ -207,6 +212,7 @@ if ($pdftotext !== '') {
         check(strpos($text, $needle) !== false, 'PDF text contains "' . $needle . '"');
     }
     check(preg_match('~^\s*1 ?/ ?1\s*$~m', $text) === 1, 'page number at the bottom');
+    check(substr_count($text, 'Megjegyzés') === 1 && strpos($text, 'szülinapra lesz! Ha a rózsaszín nincs, jó a fehér is.') !== false, 'customer note printed once, only under its order');
     check(strpos($text, 'Syntax Error') === false && strpos($text, 'Syntax Warning') === false, 'no PDF syntax problems');
 }
 
@@ -217,6 +223,13 @@ for ($i = 0; $i < 30; $i++) {
 }
 $writer_pages = substr_count(MG_Production_List::render_pdf($many), '/Type /Page ');
 check($writer_pages === 6, '30 orders of 3 rows take 6 pages (5 whole orders each), the summary fits under the last, got ' . $writer_pages);
+
+// 3a. A long note is cut at five lines and stays with its order on the page.
+$noted = $many;
+foreach ($noted as $i => $order) {
+    $noted[$i]['note'] = $i === 3 || $i === 4 ? str_repeat('Nagyon hosszú megjegyzés a vevőtől. ', 40) : '';
+}
+check(substr_count(MG_Production_List::render_pdf($noted), '/Type /Page ') === 7, 'an order that no longer fits with its note moves to the next page');
 
 // 3b. The summary moves to a new page as a whole when there is no room for it, and runs on.
 $tail = $many;
