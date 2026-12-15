@@ -346,23 +346,51 @@ class MG_Dashboard_Page {
             return null;
         }
         $full = trailingslashit($uploads['baseurl']) . ltrim(substr($path, strlen($basedir)), '/');
-        $rel = self::DESIGN_THUMB_DIR . '/' . md5($path . '|' . filemtime($path) . '|' . filesize($path)) . ($size === self::DESIGN_THUMB_SIZE ? '' : '-' . $size) . '.png';
-        $thumb = trailingslashit($basedir) . $rel;
-        if (!is_file($thumb)) {
+        $rel = self::design_preview_rel($path, $size);
+        if (!is_file(trailingslashit($basedir) . $rel)) {
             if (self::$design_thumbs_made >= self::DESIGN_THUMB_BUDGET) {
                 return array('thumb' => '', 'full' => $full);
             }
             self::$design_thumbs_made++;
-            $editor = wp_get_image_editor($path);
-            if (is_wp_error($editor) || !wp_mkdir_p(dirname($thumb))) {
-                return array('thumb' => '', 'full' => $full);
-            }
-            $editor->resize($size, $size, false);
-            if (is_wp_error($editor->save($thumb, 'image/png'))) {
+            if (self::design_preview_file($path, $size) === '') {
                 return array('thumb' => '', 'full' => $full);
             }
         }
         return array('thumb' => trailingslashit($uploads['baseurl']) . $rel, 'full' => $full);
+    }
+
+    protected static function design_preview_rel($path, $size){
+        return self::DESIGN_THUMB_DIR . '/' . md5($path . '|' . filemtime($path) . '|' . filesize($path)) . ($size === self::DESIGN_THUMB_SIZE ? '' : '-' . $size) . '.png';
+    }
+
+    /**
+     * The cached small PNG preview of a design file, made now if it does not
+     * exist yet. Shared with the production list, which needs the file, not
+     * its URL.
+     *
+     * @return string Absolute path, '' when the preview cannot be made.
+     */
+    public static function design_preview_file($path, $size = self::DESIGN_THUMB_SIZE){
+        $size = max(32, min(1024, (int) $size));
+        $uploads = wp_upload_dir();
+        $basedir = isset($uploads['basedir']) ? wp_normalize_path($uploads['basedir']) : '';
+        $path = is_string($path) ? wp_normalize_path($path) : '';
+        if ($basedir === '' || $path === '' || !is_file($path)) {
+            return '';
+        }
+        $thumb = trailingslashit($basedir) . self::design_preview_rel($path, $size);
+        if (is_file($thumb)) {
+            return $thumb;
+        }
+        $editor = wp_get_image_editor($path);
+        if (is_wp_error($editor) || !wp_mkdir_p(dirname($thumb))) {
+            return '';
+        }
+        $editor->resize($size, $size, false);
+        if (is_wp_error($editor->save($thumb, 'image/png'))) {
+            return '';
+        }
+        return $thumb;
     }
 
     protected static function design_thumbnail_html($product_id){

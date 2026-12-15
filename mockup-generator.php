@@ -2,7 +2,7 @@
 /*
 Plugin Name: Mockup Generator – FAST WebP SAFE
 Description: WebP kimenet (alfa megőrzés), 100× bulk, szín × nézet mockup, és biztonságos hibakezelés (nincs fatal).
-Version: 2.45.4
+Version: 2.46.0
 Author: Shannon
 */
 require_once __DIR__ . '/includes/type-description-applier.php';
@@ -12,7 +12,7 @@ if (!defined('ABSPATH')) exit;
 // Plugin version constant — used for asset cache-busting across all enqueue calls.
 // Increment this when deploying CSS/JS changes instead of relying on filemtime().
 if (!defined('MG_VERSION')) {
-    define('MG_VERSION', '2.45.4');
+    define('MG_VERSION', '2.46.0');
 }
 
 register_deactivation_hook(__FILE__, function () {
@@ -453,6 +453,17 @@ add_action('plugins_loaded', function(){
         if (class_exists('MG_Supplier_Export')) {
             MG_Supplier_Export::init();
         }
+    }
+    // Production list (PDF) — optional the same way: only the orders list uses it
+    $production_list_files = array(
+        plugin_dir_path(__FILE__) . 'includes/class-pdf-writer.php',
+        plugin_dir_path(__FILE__) . 'includes/class-production-list.php',
+    );
+    if (is_admin() && count(array_filter($production_list_files, 'file_exists')) === count($production_list_files)) {
+        foreach ($production_list_files as $production_list_file) {
+            require_once $production_list_file;
+        }
+        MG_Production_List::init();
     }
 }, 20);
 

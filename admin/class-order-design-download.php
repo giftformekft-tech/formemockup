@@ -1113,11 +1113,11 @@ class MG_Order_Design_Download {
      * variation/product attributes — same fallback chain used by the
      * supplier CSV export.
      *
-     * @return array{type:string,size:string}
+     * @return array{type:string,size:string,color:string}
      */
-    protected static function resolve_item_context($item) {
+    public static function resolve_item_context($item) {
         if (!($item instanceof WC_Order_Item_Product)) {
-            return array('type' => '', 'size' => '');
+            return array('type' => '', 'size' => '', 'color' => '');
         }
 
         $type_slug  = $item->get_meta('mg_product_type') ?: $item->get_meta('product_type') ?: $item->get_meta('termektipus') ?: $item->get_meta('pa_termektipus');
@@ -1470,7 +1470,7 @@ class MG_Order_Design_Download {
      * @param  int    $product_id
      * @return string Absolute file path, or '' if not found.
      */
-    protected static function resolve_design_path(int $product_id): string {
+    public static function resolve_design_path(int $product_id): string {
         // 1. Direct path meta
         $path = get_post_meta($product_id, '_mg_last_design_path', true);
         if (is_string($path)) {

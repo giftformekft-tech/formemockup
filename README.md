@@ -1,6 +1,35 @@
 # formemockup
 mymockup
 
+## Gyártási lista (2.46.0)
+
+A rendelések listáján a kijelölt rendelésekre a **Gyártási lista (PDF)** csoportos művelet
+(ugyanott, ahol a **Nagyker CSV Export (UTT)** és a **Minták letöltése (ZIP)**) egy
+nyomtatható A4-es táblázatot tölt le a műhelynek. Csak olvas: státuszt nem vált, készletet
+nem von le, akárhányszor újra letölthető.
+
+- **Soronként egy rendelési tétel**: rendelésszám, kis minta-előnézet, terméktípus (pl.
+  Férfi póló, Női kapucnis pulóver), szín, méret, darabszám és egy üres **Kész** négyzet.
+  A terméktípus alatt a minta neve áll, alatta a gyártást érintő megjegyzések: a tétel
+  feláras opciói (expressz, nagy nyomat stb.) és az egyedi mezők értékei.
+- **Rendelésenként csoportosít**, a legrégebbi rendeléssel kezdve – ugyanabban a
+  sorrendben, ahogy a ZIP-export számozza a fájlokat. A rendelésszám minden sorban ott van
+  (több tételnél „tétel 2/3” jelzéssel), a rendeléseket vastag vonal választja el, és egy
+  rendelés nem törik két oldalra, ha elfér egyen. Az egynél nagyobb darabszám fekete
+  hátteret kap.
+- **Minta-előnézet**: a Dashboard 128 px-es előnézetét használja
+  (`uploads/mg_design_thumbs/`), a póló színével a háttérben. Ami még nincs meg, azt a lista
+  készíti el; ha ez egy letöltésnél 20 másodpercnél tovább tartana, a maradék sor kép
+  nélkül („—”) nyomtatódik, és a következő letöltésnél pótlódik.
+- **Outlet tétel** is rákerül „OUTLET – kész termék, nem kell gyártani” megjegyzéssel, hogy a
+  rendelés a listán teljes legyen. A 0 darabos (törölt) tételek kimaradnak.
+
+A PDF-et a bővítmény saját, függőség nélküli írója készíti
+(`includes/class-pdf-writer.php`) beágyazott DejaVu Sans betűkészlettel, így az ékezetek
+minden gépen ugyanúgy nyomtatódnak. A betűkészlet szűkített változata az
+`includes/pdf-fonts/` mappában van; újragenerálni a `tools/build-pdf-fonts.py` szkripttel
+lehet. Teszt: `php tests/production-list-test.php [kimenet.pdf]`.
+
 ## Grafikus profilok (2.44.0, maximum minta: 2.44.1)
 
 Minden minta (szülő termék) egy grafikus profilhoz tartozik: a neve a terméknév alatt jelenik
