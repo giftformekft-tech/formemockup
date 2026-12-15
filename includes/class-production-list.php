@@ -6,7 +6,8 @@ if (!defined('ABSPATH')) exit;
  *
  * Prints the selected orders as a table for the workshop: one row per order
  * line with the order number, a small preview of the design, the garment
- * (type, color, size), the quantity and a box to tick when it is done.
+ * (type, color, size), the quantity and a box to tick when it is done,
+ * closed by a summary of how many garments are needed of each kind.
  * It only reads the orders - no status change, no stock movement.
  */
 class MG_Production_List {
@@ -39,6 +40,14 @@ class MG_Production_List {
         'size'    => 18.0,
         'qty'     => 11.0,
         'done'    => 13.0,
+    );
+
+    /** Columns of the closing summary table, 140 mm in total. */
+    const SUMMARY_COLUMNS = array(
+        'type'  => 62.0,
+        'color' => 42.0,
+        'size'  => 20.0,
+        'qty'   => 16.0,
     );
 
     public static function init() {
@@ -167,7 +176,7 @@ class MG_Production_List {
     }
 
     /**
-     * @return array{type:string,name:string,color:string,color_hex:string,size:string,qty:int,notes:string[],design_path:string}
+     * @return array{type:string,name:string,color:string,color_hex:string,size:string,size_rank:int,qty:int,notes:string[],outlet:bool,design_path:string}
      */
     private static function describe_item($item, $qty, array $catalog, array $surcharge_names) {
         $context = class_exists('MG_Order_Design_Download')
@@ -218,10 +227,76 @@ class MG_Production_List {
             'color'       => self::plain($color),
             'color_hex'   => $color_hex,
             'size'        => self::size_label($context['size']),
+            'size_rank'   => self::size_rank($context['size'], isset($catalog[$type_slug]['sizes']) ? (array) $catalog[$type_slug]['sizes'] : array()),
             'qty'         => $qty,
             'notes'       => array_values(array_unique(array_map(array(__CLASS__, 'plain'), $notes))),
+            'outlet'      => $outlet,
             'design_path' => $outlet ? '' : self::design_path($item),
         );
+    }
+
+    /**
+     * Where a size stands among the sizes of its type (S before M before
+     * XL), so the summary lists them the way they hang on the shelf.
+     */
+    private static function size_rank($size, array $type_sizes) {
+        $size = strtolower(trim((string) $size));
+        foreach (array_values($type_sizes) as $index => $label) {
+            if (strtolower(trim((string) $label)) === $size) {
+                return $index;
+            }
+        }
+        // Not in the catalog (any more): the usual order of clothing sizes.
+        $usual = array('xxs' => 0, 'xs' => 1, 's' => 2, 'm' => 3, 'l' => 4, 'xl' => 5, 'xxl' => 6, '2xl' => 6,
+            'xxxl' => 7, '3xl' => 7, 'xxxxl' => 8, '4xl' => 8, '5xl' => 9);
+        if (isset($usual[$size])) {
+            return 1000 + $usual[$size];
+        }
+        return preg_match('/^\d+/', $size, $m) ? 2000 + (int) $m[0] : 3000;
+    }
+
+    /**
+     * How many garments the list needs of each type, color and size.
+     * Outlet lines are finished products, so they are only counted apart.
+     *
+     * @param array $orders Result of collect().
+     * @return array{rows:array<int,array{type:string,color:string,size:string,qty:int}>,pieces:int,outlet:int}
+     */
+    public static function summarize(array $orders) {
+        $rows = array();
+        $pieces = 0;
+        $outlet = 0;
+        foreach ($orders as $order) {
+            foreach ($order['items'] as $item) {
+                if (!empty($item['outlet'])) {
+                    $outlet += $item['qty'];
+                    continue;
+                }
+                $key = $item['type'] . "\n" . $item['color'] . "\n" . $item['size'];
+                if (!isset($rows[$key])) {
+                    $rows[$key] = array(
+                        'type'  => $item['type'],
+                        'color' => $item['color'],
+                        'size'  => $item['size'],
+                        'qty'   => 0,
+                        'rank'  => isset($item['size_rank']) ? (int) $item['size_rank'] : 3000,
+                    );
+                }
+                $rows[$key]['qty'] += $item['qty'];
+                $pieces += $item['qty'];
+            }
+        }
+        $rows = array_values($rows);
+        usort($rows, static function ($a, $b) {
+            return strnatcasecmp($a['type'], $b['type'])
+                ?: strnatcasecmp($a['color'], $b['color'])
+                ?: $a['rank'] <=> $b['rank']
+                ?: strnatcasecmp($a['size'], $b['size']);
+        });
+        foreach ($rows as $i => $row) {
+            unset($rows[$i]['rank']);
+        }
+        return array('rows' => $rows, 'pieces' => $pieces, 'outlet' => $outlet);
     }
 
     /**
@@ -381,13 +456,17 @@ class MG_Production_List {
         $printed = wp_date('Y.m.d. H:i');
 
         $y = 0.0;
-        $new_page = static function () use ($pdf, $left, $right, $body_top, $summary, $printed, &$y) {
+        $new_page = static function ($with_table_head = true) use ($pdf, $left, $right, $body_top, $summary, $printed, &$y) {
             $pdf->add_page();
             $pdf->text($left, self::MARGIN + 6.5, __('Gyártási lista', 'mgdtp'), 16, 'bold');
             $pdf->text($right, self::MARGIN + 4.0, $summary, 9, 'bold', 0.0, 'right');
             $pdf->text($right, self::MARGIN + 8.2, $printed, 8, 'regular', 0.35, 'right');
 
             $top = self::MARGIN + self::HEADER_HEIGHT;
+            if (!$with_table_head) {
+                $y = $top;
+                return;
+            }
             $pdf->rect($left, $top, $right - $left, self::TABLE_HEAD_HEIGHT, 0.88, null);
             $heads = array(
                 'order'   => array(__('Rendelés', 'mgdtp'), 'left'),
@@ -437,6 +516,8 @@ class MG_Production_List {
             }
         }
 
+        self::draw_summary($pdf, self::summarize($orders), $new_page, $y, $body_top, $body_bottom);
+
         $pages = $pdf->page_count();
         for ($page = 1; $page <= $pages; $page++) {
             $pdf->select_page($page);
@@ -444,6 +525,84 @@ class MG_Production_List {
         }
 
         return $pdf->output(__('Gyártási lista', 'mgdtp') . ' ' . $printed);
+    }
+
+    /**
+     * The closing table: how many garments are needed of each kind.
+     *
+     * @param callable $new_page Starts a page; false = without the item table's head.
+     * @param float    $y        Current position, moved along.
+     */
+    private static function draw_summary(MG_Pdf_Writer $pdf, array $summary, callable $new_page, &$y, $body_top, $body_bottom) {
+        if (!$summary['rows']) {
+            return;
+        }
+        $left = self::MARGIN;
+        $width = array_sum(self::SUMMARY_COLUMNS);
+        $row_height = 6.0;
+
+        $head = static function ($title) use ($pdf, $left, $width, $summary, &$y) {
+            $pdf->text($left, $y + 5.0, $title, 12, 'bold');
+            $pdf->text($left + $width, $y + 5.0, sprintf(__('Összesen %d db', 'mgdtp'), $summary['pieces']), 10, 'bold', 0.0, 'right');
+            $y += 7.5;
+            $pdf->rect($left, $y, $width, 6.0, 0.88, null);
+            $x = $left;
+            foreach (array(
+                'type'  => __('Termék', 'mgdtp'),
+                'color' => __('Szín', 'mgdtp'),
+                'size'  => __('Méret', 'mgdtp'),
+                'qty'   => __('Db', 'mgdtp'),
+            ) as $key => $label) {
+                $column = self::SUMMARY_COLUMNS[$key];
+                if ($key === 'qty') {
+                    $pdf->text($x + $column - 2.0, $y + 4.2, $label, 8, 'bold', 0.0, 'right');
+                } else {
+                    $pdf->text($x + 1.5, $y + 4.2, $label, 8, 'bold');
+                }
+                $x += $column;
+            }
+            $y += 6.0;
+            $pdf->line($left, $y, $left + $width, $y, 1.0);
+        };
+
+        // The title never stands alone at the foot of a page.
+        $gap = $y > $body_top ? 9.0 : 2.0;
+        if ($y + $gap + 13.5 + min(3, count($summary['rows'])) * $row_height > $body_bottom) {
+            $new_page(false);
+            $gap = 2.0;
+        }
+        $y += $gap;
+        $title = __('Összesítő – miből mennyi kell', 'mgdtp');
+        $head($title);
+
+        $rows = $summary['rows'];
+        foreach ($rows as $index => $row) {
+            if ($y + $row_height > $body_bottom) {
+                $new_page(false);
+                $y += 2.0;
+                $head($title . ' ' . __('(folytatás)', 'mgdtp'));
+            }
+            $x = $left;
+            $baseline = $y + 4.2;
+            $pdf->text($x + 1.5, $baseline, $pdf->fit($row['type'] !== '' ? $row['type'] : '—', self::SUMMARY_COLUMNS['type'] - 3.0, 9.5, 'bold'), 9.5, 'bold');
+            $x += self::SUMMARY_COLUMNS['type'];
+            $pdf->text($x + 1.5, $baseline, $pdf->fit($row['color'] !== '' ? $row['color'] : '—', self::SUMMARY_COLUMNS['color'] - 3.0, 9.5), 9.5);
+            $x += self::SUMMARY_COLUMNS['color'];
+            $pdf->text($x + 1.5, $baseline, $pdf->fit($row['size'] !== '' ? $row['size'] : '—', self::SUMMARY_COLUMNS['size'] - 3.0, 9.5, 'bold'), 9.5, 'bold');
+            $x += self::SUMMARY_COLUMNS['size'];
+            $pdf->text($x + self::SUMMARY_COLUMNS['qty'] - 2.0, $baseline + 0.2, (string) $row['qty'], 11, 'bold', 0.0, 'right');
+            $y += $row_height;
+
+            // A stronger line where the type or the color changes.
+            $next = isset($rows[$index + 1]) ? $rows[$index + 1] : null;
+            $same = $next && $next['type'] === $row['type'] && $next['color'] === $row['color'];
+            $pdf->line($left, $y, $left + $width, $y, $same ? 0.3 : 0.7, $same ? 0.7 : 0.0);
+        }
+
+        if ($summary['outlet'] > 0) {
+            $pdf->text($left, $y + 4.0, sprintf(__('Outlet (kész) termék: %d db – nincs az összesítőben.', 'mgdtp'), $summary['outlet']), 7.5, 'regular', 0.35);
+            $y += 5.0;
+        }
     }
 
     /**

@@ -1,7 +1,7 @@
 # formemockup
 mymockup
 
-## Gyártási lista (2.46.0)
+## Gyártási lista (2.46.0, összesítő: 2.46.1)
 
 A rendelések listáján a kijelölt rendelésekre a **Gyártási lista (PDF)** csoportos művelet
 (ugyanott, ahol a **Nagyker CSV Export (UTT)** és a **Minták letöltése (ZIP)**) egy
@@ -23,6 +23,10 @@ nem von le, akárhányszor újra letölthető.
   nélkül („—”) nyomtatódik, és a következő letöltésnél pótlódik.
 - **Outlet tétel** is rákerül „OUTLET – kész termék, nem kell gyártani” megjegyzéssel, hogy a
   rendelés a listán teljes legyen. A 0 darabos (törölt) tételek kimaradnak.
+- **Összesítő a lista végén**: terméktípus + szín + méret szerint összeadva, miből hány darab
+  kell az összes kijelölt rendeléshez (pl. Férfi póló – Fekete – XL – 5). A méretek a
+  terméktípusnál beállított sorrendben állnak (S, M, L, XL…). Az outlet tételek nincsenek
+  benne, mert azokhoz nem kell alapanyag; a darabszámukat az összesítő alatti sor jelzi.
 
 A PDF-et a bővítmény saját, függőség nélküli írója készíti
 (`includes/class-pdf-writer.php`) beágyazott DejaVu Sans betűkészlettel, így az ékezetek

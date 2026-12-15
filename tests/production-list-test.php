@@ -84,7 +84,7 @@ class Test_Order {
 class MG_Variant_Display_Manager {
     public static function get_catalog_index() {
         return array(
-            'ferfi-polo' => array('label' => 'Férfi póló', 'colors' => array(
+            'ferfi-polo' => array('label' => 'Férfi póló', 'sizes' => array('S', 'M', 'L', 'XL', '2XL', '3XL'), 'colors' => array(
                 'fekete' => array('label' => 'Fekete', 'hex' => '#111111'),
                 'kiralykek' => array('label' => 'Királykék', 'hex' => '#1f3fa8'),
             )),
@@ -153,9 +153,15 @@ $orders[5003] = new Test_Order(5003, '2026-12-14 11:00:00', array(
     new WC_Order_Item_Product(6, 'Outlet póló', 1, 98, $variant('ferfi-polo', 'Férfi póló', 'fekete', 'Fekete', 'L') + array('_mg_outlet' => 'yes')),
 ));
 
+$orders[5004] = new Test_Order(5004, '2026-12-15 08:00:00', array(
+    new WC_Order_Item_Product(7, 'Horgász póló', 3, 11, $variant('ferfi-polo', 'Férfi póló', 'fekete', 'Fekete', 'M')),
+    new WC_Order_Item_Product(8, 'Horgász póló', 2, 11, $variant('ferfi-polo', 'Férfi póló', 'fekete', 'Fekete', 'XL')),
+    new WC_Order_Item_Product(9, 'Horgász póló', 1, 11, $variant('ferfi-polo', 'Férfi póló', 'fekete', 'Fekete', 'S')),
+));
+
 // 1. Rows: oldest order first, labels from the catalog, notes, skipped lines.
-$list = MG_Production_List::collect(array(5002, 5003, 5001, 4040));
-check(array_column($list, 'number') === array('5001', '5002', '5003'), 'orders sorted by date, unknown order ignored');
+$list = MG_Production_List::collect(array(5004, 5002, 5003, 5001, 4040));
+check(array_column($list, 'number') === array('5001', '5002', '5003', '5004'), 'orders sorted by date, unknown order ignored');
 check($list[1]['date'] === '2026.12.14.' && count($list[1]['items']) === 2, 'zero quantity line left out');
 $row = $list[1]['items'][0];
 check($row['type'] === 'Női kapucnis pulóver' && $row['color'] === 'Halvány rózsaszín' && $row['color_hex'] === '#f4c6d0', 'type and color labels from the catalog');
@@ -166,6 +172,19 @@ $mug = $list[2]['items'][0];
 check($mug['type'] === 'Bögre' && $mug['color'] === 'Fehér' && $mug['size'] === '3 dl' && $mug['design_path'] === '', 'deleted type falls back to the saved labels');
 $outlet = $list[2]['items'][1];
 check(strpos($outlet['notes'][0], 'OUTLET') === 0 && $outlet['design_path'] === '', 'outlet line marked, no design');
+
+// 1b. Summary: the same garment added up across orders, sizes in shelf order, outlet apart.
+$summary = MG_Production_List::summarize($list);
+$flat = array_map(static function ($r) { return $r['qty'] . ' ' . $r['type'] . ' ' . $r['color'] . ' ' . $r['size']; }, $summary['rows']);
+check($flat === array(
+    '1 Bögre Fehér 3 dl',
+    '1 Férfi póló Fekete S',
+    '4 Férfi póló Fekete M',
+    '2 Férfi póló Fekete XL',
+    '1 Férfi póló Királykék 3XL',
+    '2 Női kapucnis pulóver Halvány rózsaszín XL',
+), 'summary adds up type + color + size: ' . implode(' | ', $flat));
+check($summary['pieces'] === 11 && $summary['outlet'] === 1, 'outlet piece counted apart from the garments needed');
 
 // 2. PDF: valid file, every row and Hungarian letter readable.
 $editor_calls = array();
@@ -182,7 +201,7 @@ file_put_contents($file, $pdf);
 $pdftotext = trim((string) shell_exec('command -v pdftotext 2>/dev/null'));
 if ($pdftotext !== '') {
     $text = (string) shell_exec(escapeshellarg($pdftotext) . ' -layout ' . escapeshellarg($file) . ' - 2>&1');
-    foreach (array('Gyártási lista', '3 rendelés · 5 tétel · 6 db', '#5001', '#5002', '#5003', 'Női kapucnis pulóver',
+    foreach (array('Gyártási lista', '4 rendelés · 8 tétel · 12 db', 'Összesítő – miből mennyi kell', 'Összesen 11 db', 'Outlet (kész) termék: 1 db', '#5001', '#5002', '#5003', 'Női kapucnis pulóver',
         'Halvány', 'rózsaszín', 'Királykék', 'Őrült macskás hölgy', '3XL', 'Expressz gyártás', 'Név a mintán: Erzsébet néni',
         'tétel 2/2', 'Kész') as $needle) {
         check(strpos($text, $needle) !== false, 'PDF text contains "' . $needle . '"');
@@ -197,7 +216,18 @@ for ($i = 0; $i < 30; $i++) {
     $many[] = array('id' => 7000 + $i, 'number' => (string) (7000 + $i), 'date' => '2026.12.01.', 'items' => array_fill(0, 3, $list[0]['items'][0]));
 }
 $writer_pages = substr_count(MG_Production_List::render_pdf($many), '/Type /Page ');
-check($writer_pages === 6, '30 orders of 3 rows take 6 pages (5 whole orders each), got ' . $writer_pages);
+check($writer_pages === 6, '30 orders of 3 rows take 6 pages (5 whole orders each), the summary fits under the last, got ' . $writer_pages);
+
+// 3b. The summary moves to a new page as a whole when there is no room for it, and runs on.
+$tail = $many;
+$tail[] = array('id' => 7100, 'number' => '7100', 'date' => '2026.12.01.', 'items' => array_fill(0, 2, $list[0]['items'][0]));
+check(substr_count(MG_Production_List::render_pdf($tail), '/Type /Page ') === 7, 'no room left: summary starts a new page');
+$variants = array();
+for ($i = 0; $i < 60; $i++) {
+    $variants[] = array('qty' => 1, 'size' => 'M', 'size_rank' => 1, 'color' => 'Szín ' . $i) + $list[0]['items'][0];
+}
+$long = MG_Production_List::render_pdf(array(array('id' => 1, 'number' => '1', 'date' => '', 'items' => $variants)));
+check(substr_count($long, '/Type /Page ') === 6, '60 rows on 4 pages, 60 summary rows on 2 more');
 
 // 4. PDF writer details.
 $writer = new MG_Pdf_Writer();
