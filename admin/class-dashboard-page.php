@@ -368,9 +368,10 @@ class MG_Dashboard_Page {
      * exist yet. Shared with the production list, which needs the file, not
      * its URL.
      *
+     * @param bool $make False = only look for a preview made earlier.
      * @return string Absolute path, '' when the preview cannot be made.
      */
-    public static function design_preview_file($path, $size = self::DESIGN_THUMB_SIZE){
+    public static function design_preview_file($path, $size = self::DESIGN_THUMB_SIZE, $make = true){
         $size = max(32, min(1024, (int) $size));
         $uploads = wp_upload_dir();
         $basedir = isset($uploads['basedir']) ? wp_normalize_path($uploads['basedir']) : '';
@@ -381,6 +382,9 @@ class MG_Dashboard_Page {
         $thumb = trailingslashit($basedir) . self::design_preview_rel($path, $size);
         if (is_file($thumb)) {
             return $thumb;
+        }
+        if (!$make) {
+            return '';
         }
         $editor = wp_get_image_editor($path);
         if (is_wp_error($editor) || !wp_mkdir_p(dirname($thumb))) {

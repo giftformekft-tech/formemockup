@@ -18,9 +18,12 @@ nem von le, akárhányszor újra letölthető.
   rendelés nem törik két oldalra, ha elfér egyen. Az egynél nagyobb darabszám fekete
   hátteret kap.
 - **Minta-előnézet**: a Dashboard 128 px-es előnézetét használja
-  (`uploads/mg_design_thumbs/`), a póló színével a háttérben. Ami még nincs meg, azt a lista
-  készíti el; ha ez egy letöltésnél 20 másodpercnél tovább tartana, a maradék sor kép
-  nélkül („—”) nyomtatódik, és a következő letöltésnél pótlódik.
+  (`uploads/mg_design_thumbs/`), a póló színével a háttérben. A korábban elkészült előnézet
+  mindig rákerül; ami még nincs meg, azt a lista készíti el, letöltésenként legfeljebb 60
+  másodpercig (`mg_production_list_preview_budget` szűrő). Ha egy mintához így sem jut
+  előnézet, vagy nincs mentett mintafájl, a tétel rendeléskor elmentett mockup-képe kerül a
+  helyére; „—” csak akkor áll ott, ha az sincs. A kimaradt előnézetek a következő
+  letöltésnél pótlódnak (2.46.3).
 - **Outlet tétel** is rákerül „OUTLET – kész termék, nem kell gyártani” megjegyzéssel, hogy a
   rendelés a listán teljes legyen. A 0 darabos (törölt) tételek kimaradnak.
 - **Vevői megjegyzés**: ha a vevő írt megjegyzést a rendeléshez, az a rendelés tételei alatt

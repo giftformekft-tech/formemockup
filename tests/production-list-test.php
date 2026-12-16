@@ -15,6 +15,10 @@ function __($s) { return $s; }
 function esc_html__($s) { return htmlspecialchars($s, ENT_QUOTES); }
 function esc_html($s) { return htmlspecialchars((string) $s, ENT_QUOTES); }
 function absint($v) { return abs((int) $v); }
+$budget = null;
+function apply_filters($hook, $value, ...$args) {
+    return $hook === 'mg_production_list_preview_budget' && $GLOBALS['budget'] !== null ? $GLOBALS['budget'] : $value;
+}
 function add_filter(...$args) {}
 function add_action(...$args) {}
 function current_user_can($cap) { return $GLOBALS['can']; }
@@ -215,6 +219,40 @@ if ($pdftotext !== '') {
     check(substr_count($text, 'Megjegyzés') === 1 && strpos($text, 'szülinapra lesz! Ha a rózsaszín nincs, jó a fehér is.') !== false, 'customer note printed once, only under its order');
     check(strpos($text, 'Syntax Error') === false && strpos($text, 'Syntax Warning') === false, 'no PDF syntax problems');
 }
+
+// 2b. Out of time for new previews: a preview made earlier is still used, the line's
+// mockup stands in for a design without one, and nothing new is scaled down.
+make_design("$dir/uj1.png", array(30, 160, 90));
+make_design("$dir/uj2.png", array(90, 60, 200));
+$meta[21] = array('_mg_last_design_path' => "$dir/uj1.png");
+$meta[22] = array('_mg_last_design_path' => "$dir/uj2.png");
+mkdir("$dir/mg_mockups/SKU22", 0777, true);
+make_design("$dir/mg_mockups/SKU22/SKU22_ferfi-polo_fekete_front.png", array(10, 10, 10));
+$black_tee = $variant('ferfi-polo', 'Férfi póló', 'fekete', 'Fekete', 'L');
+$orders[6001] = new Test_Order(6001, '2026-12-16 08:00:00', array(
+    new WC_Order_Item_Product(21, 'Új minta mockup nélkül', 1, 21, $black_tee),
+    // Saved with another scheme and host than the uploads URL has today.
+    new WC_Order_Item_Product(22, 'Új minta mockuppal', 1, 22, $black_tee + array('mg_preview_url' => 'http://www.shop.test/uploads/mg_mockups/SKU22/SKU22_ferfi-polo_fekete_front.png?v=5')),
+    new WC_Order_Item_Product(23, 'Őrült macskás hölgy', 1, 11, $black_tee + array('mg_preview_url' => 'https://shop.test/uploads/mg_mockups/nincs/ilyen.webp')),
+    new WC_Order_Item_Product(24, 'Kilógó útvonal', 1, 0, $black_tee + array('mg_preview_url' => 'https://shop.test/uploads/../macska.png')),
+));
+$late = MG_Production_List::collect(array(6001));
+check(array_column($late[0]['items'], 'mockup_path') === array('', "$dir/mg_mockups/SKU22/SKU22_ferfi-polo_fekete_front.png", '', ''), 'mockup file found by its path under uploads only');
+$budget = 0.0;
+$editor_calls = array();
+$pdf = MG_Production_List::render_pdf($late);
+check($editor_calls === array(), 'no new preview once the time is up');
+check(substr_count($pdf, '/Subtype /Image') === 2, 'earlier preview and mockup still printed, got ' . substr_count($pdf, '/Subtype /Image'));
+$budget = null;
+$pdf = MG_Production_List::render_pdf($late);
+check($editor_calls === array("$dir/uj1.png", "$dir/uj2.png") && substr_count($pdf, '/Subtype /Image') === 3, 'with time left every design gets its own preview');
+
+// 2c. A big mockup is scaled down before it goes into the PDF.
+$big = imagecreatetruecolor(1200, 900);
+imagepng($big, "$dir/big.png");
+$info = getimagesizefromstring(MG_Production_List::flatten_to_jpeg("$dir/big.png", '#ffffff'));
+check($info[0] === 256 && $info[1] === 192, 'pictures capped at 256 px');
+check(MG_Production_List::flatten_to_jpeg("$dir/missing.png", '#ffffff') === '', 'unreadable picture gives no image');
 
 // 3. Long lists break onto pages, an order is not split when it fits on one.
 $many = array();

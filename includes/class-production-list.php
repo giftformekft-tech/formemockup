@@ -18,8 +18,11 @@ class MG_Production_List {
 
     const NOTICE_TRANSIENT = 'mg_production_list_notice_';
 
-    /** New design previews are made for at most this long per list. */
-    const PREVIEW_TIME_BUDGET = 20.0;
+    /** New design previews are made for at most this many seconds per list. */
+    const PREVIEW_TIME_BUDGET = 60.0;
+
+    /** Longest side of a picture embedded in the PDF, in pixels. */
+    const PREVIEW_MAX_SIDE = 256;
 
     /** Shown behind a design whose garment color is unknown. */
     const PREVIEW_FALLBACK_HEX = '#9aa0a6';
@@ -80,8 +83,9 @@ class MG_Production_List {
             return self::fail($redirect_to, __('Nem voltak rendelések kiválasztva.', 'mgdtp'));
         }
 
+        // Room for the first run of a long list, when most previews are new.
         if (function_exists('set_time_limit')) {
-            @set_time_limit(120);
+            @set_time_limit(150);
         }
 
         $orders = self::collect($order_ids);
@@ -177,7 +181,7 @@ class MG_Production_List {
     }
 
     /**
-     * @return array{type:string,name:string,color:string,color_hex:string,size:string,size_rank:int,qty:int,notes:string[],outlet:bool,design_path:string}
+     * @return array{type:string,name:string,color:string,color_hex:string,size:string,size_rank:int,qty:int,notes:string[],outlet:bool,design_path:string,mockup_path:string}
      */
     private static function describe_item($item, $qty, array $catalog, array $surcharge_names) {
         $context = class_exists('MG_Order_Design_Download')
@@ -233,6 +237,7 @@ class MG_Production_List {
             'notes'       => array_values(array_unique(array_map(array(__CLASS__, 'plain'), $notes))),
             'outlet'      => $outlet,
             'design_path' => $outlet ? '' : self::design_path($item),
+            'mockup_path' => self::mockup_path($item),
         );
     }
 
@@ -336,6 +341,27 @@ class MG_Production_List {
         return $path;
     }
 
+    /**
+     * The mockup picture saved on the order line at checkout, as a file in
+     * uploads. It stands in when the design itself has no preview.
+     */
+    private static function mockup_path($item) {
+        $url = (string) ($item->get_meta('mg_preview_url') ?: $item->get_meta('preview_image_url'));
+        if ($url === '') {
+            return '';
+        }
+        $uploads = wp_upload_dir();
+        $basedir = isset($uploads['basedir']) ? rtrim(wp_normalize_path($uploads['basedir']), '/') : '';
+        $base_path = isset($uploads['baseurl']) ? rtrim((string) parse_url($uploads['baseurl'], PHP_URL_PATH), '/') : '';
+        $url_path = rawurldecode((string) parse_url($url, PHP_URL_PATH));
+        // Compared by path only: the saved URL may be http or without www.
+        if ($basedir === '' || $base_path === '' || strpos($url_path, $base_path . '/') !== 0 || strpos($url_path, '..') !== false) {
+            return '';
+        }
+        $file = $basedir . substr($url_path, strlen($base_path));
+        return is_file($file) ? $file : '';
+    }
+
     /** "xl" and "2xl" read better as XL and 2XL; real labels stay as they are. */
     private static function size_label($size) {
         $size = trim((string) $size);
@@ -355,49 +381,86 @@ class MG_Production_List {
     }
 
     /**
-     * Small JPEG of the design on the garment's color, or '' when there is
-     * no design or no image library. New previews stop after a time budget,
-     * so a big first list cannot run into the request timeout; those rows
-     * print without a picture.
+     * Seconds this request may spend on making new design previews. Kept
+     * well inside the PHP time limit, so a big first list still downloads.
      */
-    private static function preview_jpeg($design_path, $hex, &$spent) {
-        static $cache = array();
-
-        if ($design_path === '' || !class_exists('MG_Dashboard_Page')) {
-            return '';
+    private static function preview_budget() {
+        $budget = self::PREVIEW_TIME_BUDGET;
+        $limit = (int) ini_get('max_execution_time');
+        if ($limit > 0) {
+            $budget = max(10.0, min($budget, $limit * 0.6));
         }
-        $key = $design_path . '|' . $hex;
-        if (isset($cache[$key])) {
-            return $cache[$key];
-        }
-
-        $started = microtime(true);
-        $thumb = $spent < self::PREVIEW_TIME_BUDGET ? MG_Dashboard_Page::design_preview_file($design_path) : '';
-        $spent += microtime(true) - $started;
-        if ($thumb === '') {
-            // Not cached on purpose: a later row may find the preview made.
-            return '';
-        }
-
-        $cache[$key] = self::flatten_to_jpeg($thumb, $hex);
-        return $cache[$key];
+        return (float) apply_filters('mg_production_list_preview_budget', $budget);
     }
 
     /**
-     * Transparent PNG on a solid background, as JPEG bytes.
+     * The small picture of an order line for the PDF.
+     *
+     * The design on the garment's color when it has a preview: one made
+     * earlier is always used, a new one is made while the time budget
+     * lasts. Otherwise the line's mockup picture, so a row is not left
+     * without a picture just because the list is long.
+     *
+     * @param float $spent Seconds spent on new previews so far, added to.
+     * @return array{jpeg:string,hex:string}|null JPEG bytes and the color to put behind them.
      */
-    public static function flatten_to_jpeg($png_path, $hex) {
+    private static function preview(array $item, &$spent) {
+        static $cache = array();
+
+        $design = isset($item['design_path']) ? (string) $item['design_path'] : '';
+        $hex = self::preview_hex(isset($item['color_hex']) ? $item['color_hex'] : '');
+        if ($design !== '' && class_exists('MG_Dashboard_Page')) {
+            $key = $design . '|' . $hex;
+            if (!isset($cache[$key])) {
+                $thumb = MG_Dashboard_Page::design_preview_file($design, MG_Dashboard_Page::DESIGN_THUMB_SIZE, false);
+                if ($thumb === '' && $spent < self::preview_budget()) {
+                    $started = microtime(true);
+                    $thumb = MG_Dashboard_Page::design_preview_file($design);
+                    $spent += microtime(true) - $started;
+                }
+                // A miss is not remembered: a later row may find the preview made.
+                $jpeg = $thumb !== '' ? self::flatten_to_jpeg($thumb, $hex) : '';
+                if ($jpeg !== '') {
+                    $cache[$key] = $jpeg;
+                }
+            }
+            if (isset($cache[$key])) {
+                return array('jpeg' => $cache[$key], 'hex' => $hex);
+            }
+        }
+
+        $mockup = isset($item['mockup_path']) ? (string) $item['mockup_path'] : '';
+        if ($mockup !== '') {
+            if (!isset($cache[$mockup])) {
+                $cache[$mockup] = self::flatten_to_jpeg($mockup, '#ffffff');
+            }
+            if ($cache[$mockup] !== '') {
+                return array('jpeg' => $cache[$mockup], 'hex' => '#ffffff');
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * A picture (transparent or not) on a solid background, scaled down to
+     * PREVIEW_MAX_SIDE, as JPEG bytes. '' when it cannot be read.
+     */
+    public static function flatten_to_jpeg($path, $hex) {
         $rgb = array(hexdec(substr($hex, 1, 2)), hexdec(substr($hex, 3, 2)), hexdec(substr($hex, 5, 2)));
 
         if (function_exists('imagecreatefromstring') && function_exists('imagejpeg')) {
-            $source = @imagecreatefromstring((string) @file_get_contents($png_path));
+            $source = @imagecreatefromstring((string) @file_get_contents($path));
             if ($source) {
                 $width = imagesx($source);
                 $height = imagesy($source);
-                $canvas = imagecreatetruecolor($width, $height);
+                $scale = min(1.0, self::PREVIEW_MAX_SIDE / max($width, $height));
+                $new_width = max(1, (int) round($width * $scale));
+                $new_height = max(1, (int) round($height * $scale));
+                $canvas = imagecreatetruecolor($new_width, $new_height);
                 imagefill($canvas, 0, 0, imagecolorallocate($canvas, $rgb[0], $rgb[1], $rgb[2]));
                 imagealphablending($canvas, true);
-                imagecopy($canvas, $source, 0, 0, 0, 0, $width, $height);
+                imagecopyresampled($canvas, $source, 0, 0, 0, 0, $new_width, $new_height, $width, $height);
                 ob_start();
                 imagejpeg($canvas, null, 85);
                 $jpeg = (string) ob_get_clean();
@@ -409,9 +472,12 @@ class MG_Production_List {
 
         if (class_exists('Imagick')) {
             try {
-                $image = new Imagick($png_path);
+                $image = new Imagick($path);
                 $image->setImageBackgroundColor($hex);
                 $flat = $image->mergeImageLayers(Imagick::LAYERMETHOD_FLATTEN);
+                if (max($flat->getImageWidth(), $flat->getImageHeight()) > self::PREVIEW_MAX_SIDE) {
+                    $flat->thumbnailImage(self::PREVIEW_MAX_SIDE, self::PREVIEW_MAX_SIDE, true);
+                }
                 $flat->setImageFormat('jpeg');
                 $flat->setImageCompressionQuality(85);
                 $jpeg = (string) $flat->getImageBlob();
@@ -679,16 +745,16 @@ class MG_Production_List {
         $box = 11.5;
         $box_x = $x + (self::COLUMNS['image'] - $box) / 2;
         $box_y = $middle - $box / 2;
-        $hex = self::preview_hex($item['color_hex']);
-        $jpeg = self::preview_jpeg($item['design_path'], $hex, $spent);
-        if ($jpeg !== '') {
+        $preview = self::preview($item, $spent);
+        if ($preview) {
             // The garment color fills the whole box, the design sits in it.
+            $hex = $preview['hex'];
             $pdf->rect($box_x, $box_y, $box, $box, array(
                 hexdec(substr($hex, 1, 2)) / 255,
                 hexdec(substr($hex, 3, 2)) / 255,
                 hexdec(substr($hex, 5, 2)) / 255,
             ), null);
-            $pdf->image_jpeg($jpeg, $box_x, $box_y, $box, $box);
+            $pdf->image_jpeg($preview['jpeg'], $box_x, $box_y, $box, $box);
             $pdf->rect($box_x, $box_y, $box, $box, null, 0.6, 0.3);
         } else {
             $pdf->text($x + self::COLUMNS['image'] / 2, $middle + 1.2, '—', 9, 'regular', 0.6, 'center');
