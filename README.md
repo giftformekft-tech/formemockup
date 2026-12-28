@@ -1,6 +1,22 @@
 # formemockup
 mymockup
 
+## ÁSZF és adatkezelési tájékoztató a visszaigazoló levélben (2.46.5)
+
+A vevő rendelés-visszaigazolásához (a „várakozik” – on-hold – és a „feldolgozás alatt” – processing – levél) a bővítmény
+PDF-ben csatolja az ÁSZF-et (`ASZF.pdf`) és az adatkezelési tájékoztatót
+(`Adatkezelesi-tajekoztato.pdf`).
+
+- **Forrás:** az az oldal, amelyet a vevő a pénztárnál elfogad: WooCommerce → Beállítások →
+  Haladó → *Felhasználási feltételek*, illetve Beállítások → Adatvédelem. Feltölteni nem kell
+  semmit; az oldal módosítása után a következő levél már az új szöveggel megy.
+- A PDF elején az oldal címe és utolsó módosításának napja áll. Változatonként egyszer készül el
+  (`uploads/mg_legal_docs/`), a korábbi változatok megmaradnak.
+- Ha egy oldal nincs beállítva, nem közzétett vagy üres, a levél a dokumentum nélkül megy ki, az
+  ok a WooCommerce → Állapot → Naplók alatt látszik (`mg-legal-documents`).
+- Más levélhez a `mg_legal_document_email_ids` szűrővel csatolható.
+- A bővítmény Beállítások → E-mailek lapján megadott letöltési linkek ettől függetlenül működnek.
+
 ## Biztonsági javítások és gyorsítás (2.46.4)
 
 **Mérés és hozzájárulás**
