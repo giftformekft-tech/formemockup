@@ -2027,16 +2027,19 @@ class MG_Virtual_Variant_Manager {
     }
 
     /**
-     * Levélben csak a vevő/gyártás számára értelmes sorok maradnak
-     * (Hónap, Terméktípus, Szín, Méret), minden más metát elrejtünk.
+     * Levélben csak a vevő/gyártás számára értelmes sorok maradnak: a
+     * terméktípus, a szín, a méret és a vevő által kitöltött egyedi mezők
+     * (Név, Évszám, Hónap…). Minden más metát elrejtünk.
      */
-    protected static function filter_email_meta_display($formatted_meta) {
+    protected static function filter_email_meta_display($formatted_meta, $item = null) {
+        $custom_labels = self::get_item_custom_field_labels($item);
         foreach ($formatted_meta as $meta_id => $meta) {
-            $label = isset($meta->display_key) && $meta->display_key !== '' ? $meta->display_key : $meta->key;
-            $label = trim(wp_strip_all_tags(html_entity_decode((string) $label, ENT_QUOTES, 'UTF-8')));
-            $label = function_exists('mb_strtolower') ? mb_strtolower($label, 'UTF-8') : strtolower($label);
+            $label = self::normalize_meta_label(isset($meta->display_key) && $meta->display_key !== '' ? $meta->display_key : $meta->key);
+            // A kitöltetlen, nem kötelező mező értéke egy gondolatjel.
+            $is_filled_custom_field = in_array($label, $custom_labels, true)
+                && !in_array(trim(wp_strip_all_tags((string) $meta->value)), array('', '—'), true);
 
-            if (!in_array($label, self::$email_meta_whitelist, true)) {
+            if (!$is_filled_custom_field && !in_array($label, self::$email_meta_whitelist, true)) {
                 unset($formatted_meta[$meta_id]);
             }
         }
@@ -2044,9 +2047,30 @@ class MG_Virtual_Variant_Manager {
         return $formatted_meta;
     }
 
+    /**
+     * A tételhez a megrendeléskor eltárolt egyedi mezők címkéi.
+     *
+     * @return string[]
+     */
+    protected static function get_item_custom_field_labels($item) {
+        $fields = is_object($item) && is_callable(array($item, 'get_meta')) ? $item->get_meta('_mg_custom_fields', true) : array();
+        $labels = array();
+        foreach (is_array($fields) ? $fields : array() as $field) {
+            if (is_array($field) && !empty($field['label'])) {
+                $labels[] = self::normalize_meta_label($field['label']);
+            }
+        }
+        return $labels;
+    }
+
+    protected static function normalize_meta_label($label) {
+        $label = trim(wp_strip_all_tags(html_entity_decode((string) $label, ENT_QUOTES, 'UTF-8')));
+        return function_exists('mb_strtolower') ? mb_strtolower($label, 'UTF-8') : strtolower($label);
+    }
+
     public static function filter_order_item_meta_display($formatted_meta, $item) {
         if (self::$rendering_email) {
-            return self::filter_email_meta_display($formatted_meta);
+            return self::filter_email_meta_display($formatted_meta, $item);
         }
 
         // Always show everything in Admin edit screens (unless AJAX) to allow debugging

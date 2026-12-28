@@ -1,6 +1,12 @@
 # formemockup
 mymockup
 
+## Egyedi mezők a rendelési levelekben (2.46.6)
+
+A vevő által kitöltött egyedi mezők (Név, Évszám, Hónap…) a méret és a szín mellett megjelennek
+minden levélben, amelyben a rendelés tételei szerepelnek, a vevőnél és a boltnál is. Korábban csak a „Hónap” címkéjű mező
+látszott. A kitöltetlen mező és a technikai adat (`mg_*`, előnézeti kép) a levélben rejtve marad.
+
 ## ÁSZF és adatkezelési tájékoztató a visszaigazoló levélben (2.46.5)
 
 A vevő rendelés-visszaigazolásához (a „várakozik” – on-hold – és a „feldolgozás alatt” – processing – levél) a bővítmény
