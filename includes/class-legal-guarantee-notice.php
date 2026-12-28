@@ -9,8 +9,8 @@ if (!defined('ABSPATH')) {
  * Az (EU) 2025/1960 végrehajtási rendelet I. melléklete szerinti, színes, magyar nyelvű kép.
  * A kép egyetlen eleme sem szerkeszthető, ezért csak a hivatalos fájl cserélhető ki.
  *
- * Megjelenés: mindig az oldal legalján, a lábléc fölött. A termékoldalon a teljes kép, a többi
- * oldalon (a pénztárban is) egy hivatkozás, amely megnyitja. A kosár- és a megrendelő gomb közelébe nem kerül.
+ * Megjelenés: minden oldalon (a termékoldalon és a pénztárban is) ugyanaz a kis hivatkozás az oldal
+ * legalján, a lábléc fölött; kattintásra nyílik meg a teljes kép. A kosár- és a megrendelő gomb közelébe nem kerül.
  */
 class MG_Legal_Guarantee_Notice {
 
@@ -30,11 +30,8 @@ class MG_Legal_Guarantee_Notice {
     /** Egy oldalon csak egyszer jelenik meg. */
     private static $done = false;
 
-    private static $has_link = false;
-
     public static function init() {
         add_action('wp_head', array(__CLASS__, 'print_style'), 99);
-        add_action('woocommerce_after_single_product', array(__CLASS__, 'render_full'), 99);
         add_action('astra_footer_before', array(__CLASS__, 'render_link'));
         // Ha a sablon nem Astra, a hivatkozás az oldal végére kerül.
         add_action('wp_footer', array(__CLASS__, 'render_link'), 1);
@@ -65,26 +62,17 @@ class MG_Legal_Guarantee_Notice {
             . '<p><a href="' . esc_url(self::MORE_URL) . '" target="_blank" rel="noopener">További tudnivalók az Európai Unió honlapján</a></p>';
     }
 
-    public static function render_full() {
-        self::$done = true;
-        echo '<section class="mg-guarantee-full" aria-label="' . esc_attr(self::LABEL) . '">' . self::image() . '</section>';
-    }
-
     public static function render_link() {
         if (self::$done) {
             return;
         }
         self::$done = true;
-        self::$has_link = true;
         echo '<div class="mg-guarantee-footer"><a class="mg-guarantee-link" data-mg-guarantee href="' . esc_url(self::url(self::IMAGE)) . '" target="_blank" rel="noopener">'
             . '<img src="' . esc_url(self::url(self::PREVIEW)) . '" width="' . self::PREVIEW_WIDTH . '" height="' . self::PREVIEW_HEIGHT . '" loading="lazy" decoding="async" data-no-lazy="1" alt="">'
             . '<span><strong>' . esc_html(self::LABEL) . '</strong><small>Hivatalos uniós tájékoztató megnyitása</small></span></a></div>';
     }
 
     public static function render_dialog() {
-        if (!self::$has_link) {
-            return;
-        }
         ?>
 <dialog id="mg-guarantee-dialog" class="mg-guarantee-dialog" aria-label="<?php echo esc_attr(self::LABEL); ?>">
     <button type="button" class="mg-guarantee-close" data-mg-guarantee-close>Bezárás</button>
@@ -119,8 +107,7 @@ class MG_Legal_Guarantee_Notice {
 .mg-guarantee-link img{flex:none;width:44px;height:auto;margin:0;border:1px solid #d5dbe5}
 .mg-guarantee-link span{line-height:1.35;font-size:14px}
 .mg-guarantee-link small{display:block;font-size:13px;color:#4b5768;text-decoration:underline}
-.mg-guarantee-full{clear:both;max-width:440px;margin:32px auto;text-align:center;font-size:14px}
-.mg-guarantee-full img,.mg-guarantee-dialog img{display:block;width:100%;height:auto;margin:0 auto 10px}
+.mg-guarantee-dialog img{display:block;width:100%;height:auto;margin:0 auto 10px}
 .mg-guarantee-footer{clear:both;padding:24px 20px;text-align:center}
 .mg-guarantee-dialog{box-sizing:border-box;width:min(94vw,680px);max-width:none;max-height:94vh;margin:auto;padding:12px 14px;overflow:auto;border:0;border-radius:10px;background:#fff;color:#1c2738;text-align:center;font-size:14px}
 .mg-guarantee-dialog::backdrop{background:rgba(15,23,42,.7)}

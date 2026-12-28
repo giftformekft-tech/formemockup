@@ -1,11 +1,11 @@
 # formemockup
 mymockup
 
-## Egységes uniós szavatossági értesítés (2.46.9)
+## Egységes uniós szavatossági értesítés (2.46.10)
 
 A 45/2014. (II. 26.) Korm. rendelet 11. § (1a) bekezdése és az (EU) 2025/1960 végrehajtási rendelet szerinti
-hivatalos, színes, magyar kép. Mindig az oldal legalján, a lábléc fölött van: a termékoldalon a teljes kép, a többi
-oldalon (a pénztárban is) egy hivatkozás, amely megnyitja. A képet szerkeszteni tilos; a fájl:
+hivatalos, színes, magyar kép. Minden oldalon (a termékoldalon és a pénztárban is) ugyanaz a kis hivatkozás nyitja
+meg az oldal legalján, a lábléc fölött. A képet szerkeszteni tilos; a fájl:
 `assets/images/legal-guarantee-notice-hu.jpg`, a kód: `includes/class-legal-guarantee-notice.php`.
 
 ## A pénztár megrendelő gombja (2.46.8)
