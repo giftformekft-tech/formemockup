@@ -1,6 +1,12 @@
 # formemockup
 mymockup
 
+## Az elhagyott kosár bővítmény feliratai (2.46.11)
+
+A Cart Abandonment Recovery bővítmény pénztári üzenetének két angol felirata magyarul jelenik meg („Nem kérem”,
+„Rendben, nem küldünk emlékeztetőt.”). Az üzenetet a bővítmény beállításaiban kell bekapcsolni és megírni
+(GDPR Settings). A kód: `includes/class-cart-abandonment-texts.php`.
+
 ## Egységes uniós szavatossági értesítés (2.46.10)
 
 A 45/2014. (II. 26.) Korm. rendelet 11. § (1a) bekezdése és az (EU) 2025/1960 végrehajtási rendelet szerinti
