@@ -1,6 +1,10 @@
 # formemockup
 mymockup
 
+## A pénztár megrendelő gombja (2.46.8)
+
+A pénztár gombján „Megrendelem” helyett **„Megrendelés fizetési kötelezettséggel”** áll, minden fizetési módnál. A 45/2014. (II. 26.) Korm. rendelet 15. § (2) bekezdése szerint ezt magának a gombnak kell jeleznie. A felirat az `includes/class-checkout-order-button.php` fájlban van.
+
 ## „Rendelésedet gyártjuk!” levél (2.46.7)
 
 A tárgyban a rendelésszám áll a `{order_number}` helyőrző helyett (`{order_date}` is használható).
