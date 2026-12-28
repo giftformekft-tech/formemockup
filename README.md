@@ -1,6 +1,12 @@
 # formemockup
 mymockup
 
+## „Rendelésedet gyártjuk!” levél (2.46.7)
+
+A tárgyban a rendelésszám áll a `{order_number}` helyőrző helyett (`{order_date}` is használható).
+A levél alapból HTML, a típusa a WooCommerce → Beállítások → E-mailek alatt választható; a
+rendelés tételei a sima szöveges változatban is benne vannak.
+
 ## Egyedi mezők a rendelési levelekben (2.46.6)
 
 A vevő által kitöltött egyedi mezők (Név, Évszám, Hónap…) a méret és a szín mellett megjelennek
