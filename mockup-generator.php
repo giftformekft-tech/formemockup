@@ -2,7 +2,7 @@
 /*
 Plugin Name: Mockup Generator – FAST WebP SAFE
 Description: WebP kimenet (alfa megőrzés), 100× bulk, szín × nézet mockup, és biztonságos hibakezelés (nincs fatal).
-Version: 2.46.8
+Version: 2.46.9
 Author: Shannon
 */
 require_once __DIR__ . '/includes/type-description-applier.php';
@@ -12,7 +12,7 @@ if (!defined('ABSPATH')) exit;
 // Plugin version constant — used for asset cache-busting across all enqueue calls.
 // Increment this when deploying CSS/JS changes instead of relying on filemtime().
 if (!defined('MG_VERSION')) {
-    define('MG_VERSION', '2.46.8');
+    define('MG_VERSION', '2.46.9');
 }
 
 register_deactivation_hook(__FILE__, function () {
@@ -131,6 +131,7 @@ add_action('plugins_loaded', function(){
         'includes/class-risky-order.php',
         'includes/class-registration-bot-guard.php',
         'includes/class-checkout-order-button.php',
+        'includes/class-legal-guarantee-notice.php',
         'includes/class-catalog-integration.php',
         'includes/class-seo-meta.php',
         'includes/class-seo-category-content.php',
@@ -415,6 +416,9 @@ add_action('plugins_loaded', function(){
     }
     if (class_exists('MG_Checkout_Order_Button')) {
         MG_Checkout_Order_Button::init();
+    }
+    if (class_exists('MG_Legal_Guarantee_Notice')) {
+        MG_Legal_Guarantee_Notice::init();
     }
 
     // Ensure WooCommerce boots the email system when an order moves to "manufacturing".

@@ -1,6 +1,13 @@
 # formemockup
 mymockup
 
+## Egységes uniós szavatossági értesítés (2.46.9)
+
+A 45/2014. (II. 26.) Korm. rendelet 11. § (1a) bekezdése és az (EU) 2025/1960 végrehajtási rendelet szerinti
+hivatalos, színes, magyar kép. Mindig az oldal legalján, a lábléc fölött van: a termékoldalon a teljes kép, a többi
+oldalon (a pénztárban is) egy hivatkozás, amely megnyitja. A képet szerkeszteni tilos; a fájl:
+`assets/images/legal-guarantee-notice-hu.jpg`, a kód: `includes/class-legal-guarantee-notice.php`.
+
 ## A pénztár megrendelő gombja (2.46.8)
 
 A pénztár gombján „Megrendelem” helyett **„Megrendelés fizetési kötelezettséggel”** áll, minden fizetési módnál. A 45/2014. (II. 26.) Korm. rendelet 15. § (2) bekezdése szerint ezt magának a gombnak kell jeleznie. A felirat az `includes/class-checkout-order-button.php` fájlban van.
