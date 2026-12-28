@@ -217,7 +217,7 @@ class MG_Google_Ads_Reliability {
         }
         $consent = class_exists('MG_Consent_Bridge')
             ? MG_Consent_Bridge::detect_server_consent()
-            : (!empty($_COOKIE['mg_gads_consent']) ? sanitize_key(wp_unslash($_COOKIE['mg_gads_consent'])) : '');
+            : (!empty($_COOKIE['mg_marketing_consent']) ? sanitize_key(wp_unslash($_COOKIE['mg_marketing_consent'])) : '');
         if (in_array($consent, array('granted', 'denied'), true)) {
             $order->update_meta_data('_mg_gads_consent', $consent);
         }

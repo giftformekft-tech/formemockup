@@ -78,6 +78,10 @@ class MG_Custom_Fields_Frontend {
             array(),
             $style_ver
         );
+        // A pénztárban nincs termékűrlap, ott csak a stílus kell.
+        if (is_checkout()) {
+            return;
+        }
         wp_enqueue_script(
             'mg-custom-fields-frontend',
             $script_url,
@@ -423,6 +427,16 @@ class MG_Custom_Fields_Frontend {
         echo '</div>';
     }
 
+    /** Submitted field values without the slashes WordPress adds to $_POST. */
+    protected static function get_submitted_values() {
+        return isset($_POST['mg_custom_fields']) ? (array) wp_unslash($_POST['mg_custom_fields']) : array();
+    }
+
+    /** Length in characters: accented letters take more than one byte. */
+    protected static function text_length($text) {
+        return function_exists('mb_strlen') ? mb_strlen($text, 'UTF-8') : strlen($text);
+    }
+
     public static function validate_fields($passed, $product_id, $quantity, $variation_id = 0, $variations = null) {
         if (!MG_Custom_Fields_Manager::is_custom_product($product_id)) {
             return $passed;
@@ -436,7 +450,7 @@ class MG_Custom_Fields_Frontend {
         // product pages stop working as soon as their embedded nonce expires.
         // The submitted values are still accepted only for configured fields
         // and are fully validated and sanitized below.
-        $submitted = isset($_POST['mg_custom_fields']) ? (array) $_POST['mg_custom_fields'] : array();
+        $submitted = self::get_submitted_values();
         foreach ($fields as $field) {
             $field_id = $field['id'];
             $label = $field['label'];
@@ -510,11 +524,11 @@ class MG_Custom_Fields_Frontend {
                         $passed = false;
                         break;
                     }
-                    if ($min !== '' && is_numeric($min) && strlen($value_str) < intval($min)) {
+                    if ($min !== '' && is_numeric($min) && self::text_length($value_str) < intval($min)) {
                         wc_add_notice(sprintf(__('A(z) %s mező túl rövid.', 'mgcf'), esc_html($label)), 'error');
                         $passed = false;
                     }
-                    if ($max !== '' && is_numeric($max) && strlen($value_str) > intval($max)) {
+                    if ($max !== '' && is_numeric($max) && self::text_length($value_str) > intval($max)) {
                         wc_add_notice(sprintf(__('A(z) %s mező túl hosszú.', 'mgcf'), esc_html($label)), 'error');
                         $passed = false;
                     }
@@ -532,7 +546,7 @@ class MG_Custom_Fields_Frontend {
         if (empty($fields)) {
             return $cart_item_data;
         }
-        $submitted = isset($_POST['mg_custom_fields']) ? (array) $_POST['mg_custom_fields'] : array();
+        $submitted = self::get_submitted_values();
         $collected = array();
         foreach ($fields as $field) {
             $field_id = $field['id'];

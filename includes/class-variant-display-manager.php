@@ -35,6 +35,14 @@ class MG_Variant_Display_Manager {
 
     public static function init() {
         add_action('wp_enqueue_scripts', array(__CLASS__, 'enqueue_assets'), 20);
+        foreach (array('add_option_mg_products', 'update_option_mg_products', 'delete_option_mg_products') as $hook) {
+            add_action($hook, array(__CLASS__, 'reset_catalog_index'));
+        }
+    }
+
+    /** The catalog changed during this request: build the index anew. */
+    public static function reset_catalog_index() {
+        self::$catalog_index = null;
     }
 
     public static function enqueue_assets() {
@@ -917,7 +925,20 @@ class MG_Variant_Display_Manager {
         return '';
     }
 
+    /** Index of the stored catalog, built once per request (listings ask for it per card). */
+    protected static $catalog_index = null;
+
     public static function get_catalog_index($products = null) {
+        if (is_array($products)) {
+            return self::build_catalog_index($products);
+        }
+        if (self::$catalog_index === null) {
+            self::$catalog_index = self::build_catalog_index();
+        }
+        return self::$catalog_index;
+    }
+
+    protected static function build_catalog_index($products = null) {
         if (is_array($products)) {
             $all = $products;
         } elseif (function_exists('mg_get_catalog_products')) {

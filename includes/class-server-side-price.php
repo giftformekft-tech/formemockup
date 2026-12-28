@@ -35,6 +35,13 @@ class MG_Server_Side_Price {
             return $price_html;
         }
 
+        // A termékoldal saját ára rögtön a megnyíló terméktípusé, ne a termék
+        // (legolcsóbb típushoz tartozó) alapára.
+        $initial_price = self::get_page_price($product);
+        if ($initial_price > 0) {
+            return wc_price($initial_price);
+        }
+
         // Check for mg_type parameter or Virtual Permalink type
         $type_slug = class_exists('MG_Virtual_Variant_Manager') ? MG_Virtual_Variant_Manager::get_type_from_request() : (isset($_GET['mg_type']) ? sanitize_text_field($_GET['mg_type']) : '');
         
@@ -63,10 +70,26 @@ class MG_Server_Side_Price {
         return $price_html;
     }
 
+    /** A megnyitott termékoldal kezdő ára, vagy 0, ha a termék nem ezé az oldalé. */
+    private static function get_page_price($product) {
+        if (!$product instanceof WC_Product || !did_action('wp') || !function_exists('is_product') || !is_product()
+            || (int) $product->get_id() !== (int) get_queried_object_id()
+            || !class_exists('MG_Virtual_Variant_Manager')) {
+            return 0.0;
+        }
+        $selection = MG_Virtual_Variant_Manager::get_initial_selection($product);
+        return floatval($selection['price'] ?? 0);
+    }
+
     public static function output_price_hiding_css() {
         if (class_exists('MG_Outlet') && MG_Outlet::is_outlet(get_queried_object_id())) return;
 
         if (!function_exists('is_product') || !is_product()) {
+            return;
+        }
+
+        // A szerver már a helyes árat írja ki, nincs mit elrejteni.
+        if (self::get_page_price(wc_get_product(get_queried_object_id())) > 0) {
             return;
         }
         

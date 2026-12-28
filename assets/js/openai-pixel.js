@@ -104,7 +104,7 @@
         ready = true;
         if (w.jQuery) w.jQuery(d.body).on('added_to_cart.mgOpenAI', refresh);
         d.addEventListener('wc-blocks_added_to_cart', refresh);
-        var match = d.cookie.match(/(?:^|;\s*)mg_gads_consent=(granted|denied)(?:;|$)/);
+        var match = d.cookie.match(/(?:^|;\s*)mg_marketing_consent=(granted|denied)(?:;|$)/);
         if (granted) start();
         else consent(!!match && match[1] === 'granted');
     }

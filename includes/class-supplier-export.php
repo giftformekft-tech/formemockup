@@ -329,8 +329,7 @@ class MG_Supplier_Export {
         self::write_debug_log($plan['debug']);
 
         if (empty($plan['lines']) && empty($plan['local'])) {
-            $upload_dir = wp_upload_dir();
-            set_transient('mg_export_notice', 'Nem találtam exportálható tételt. Ellenőrizd, hogy az UTT cikkszámok be vannak-e állítva a terméktípusoknál, és a rendelések tartalmazzák-e a szükséges metaadatokat (típus, szín, méret). Debug log: ' . $upload_dir['baseurl'] . '/mg-supplier-export-debug.log', 120);
+            set_transient('mg_export_notice', 'Nem találtam exportálható tételt. Ellenőrizd, hogy az UTT cikkszámok be vannak-e állítva a terméktípusoknál, és a rendelések tartalmazzák-e a szükséges metaadatokat (típus, szín, méret). Részletek: WooCommerce → Állapot → Naplók, „mg-supplier-export”.', 120);
             if ($redirect_to !== '') {
                 wp_safe_redirect(add_query_arg('mg_export_error', 'no_skus', $redirect_to));
                 exit;
@@ -408,12 +407,12 @@ class MG_Supplier_Export {
         }
     }
 
+    /** Rendelésszámok vannak benne, ezért nem kerülhet nyilvános mappába. */
     private static function write_debug_log($debug) {
-        $upload_dir = wp_upload_dir();
-        if (empty($upload_dir['basedir'])) {
+        if (!function_exists('wc_get_logger')) {
             return;
         }
-        file_put_contents($upload_dir['basedir'] . '/mg-supplier-export-debug.log', implode("\n", $debug));
+        wc_get_logger()->info(implode("\n", $debug), array('source' => 'mg-supplier-export'));
     }
 
     /* -------------------------------------------------------------- preview */

@@ -183,9 +183,15 @@ class MG_Virtual_Variant_Manager {
         return $config;
     }
 
-    /** Render one requested public content section, never the entire catalog. */
+    /**
+     * Render one requested public content section, never the entire catalog.
+     *
+     * Read-only and public on purpose, so no nonce: product pages come from the
+     * page cache, and a nonce embedded there expires after 12-24 hours, which
+     * left the description and size chart unloadable. The browser config still
+     * carries one because already cached scripts refuse to run without it.
+     */
     public static function ajax_content() {
-        check_ajax_referer(self::CONTENT_NONCE_ACTION, 'nonce');
         $product_id = absint($_POST['product_id'] ?? 0);
         $type_slug = sanitize_title(wp_unslash($_POST['product_type'] ?? ''));
         $section = sanitize_key(wp_unslash($_POST['section'] ?? ''));
@@ -665,6 +671,47 @@ class MG_Virtual_Variant_Manager {
         );
     }
 
+    /**
+     * The type, color and price the product page opens with. Mirrors
+     * syncDefaults() in virtual-variant-display.js, so the server can already
+     * print what the browser would otherwise swap in a moment later.
+     *
+     * @return array{type:string,color:string,price:float}|array Empty when unknown.
+     */
+    public static function get_initial_selection($product) {
+        if (!self::is_supported_product($product)) {
+            return array();
+        }
+        $config = self::get_frontend_config($product);
+        if (empty($config['types'])) {
+            return array();
+        }
+        $type = sanitize_title((string) self::get_type_from_request());
+        if (!isset($config['types'][$type])) {
+            $type = $config['default']['type'] ?? '';
+        }
+        if (!isset($config['types'][$type])) {
+            return array();
+        }
+        $meta = $config['types'][$type];
+        $color = '';
+        foreach (array_merge(array($config['default']['color'] ?? ''), $meta['color_order']) as $candidate) {
+            if (!empty($meta['colors'][$candidate]['sizes'])) {
+                $color = $candidate;
+                break;
+            }
+        }
+        if ($color === '') {
+            return array();
+        }
+        $price = floatval($meta['price']) + floatval($meta['colors'][$color]['surcharge'] ?? 0);
+        $sizes = $meta['colors'][$color]['sizes'];
+        if (count($sizes) === 1) {
+            $price += floatval($meta['size_surcharges'][reset($sizes)] ?? 0);
+        }
+        return array('type' => $type, 'color' => $color, 'price' => max(0.0, $price));
+    }
+
     public static function get_design_id($product) {
         $product_id = $product ? $product->get_id() : 0;
         return apply_filters('mg_virtual_variant_design_id', $product_id, $product);
@@ -933,6 +980,37 @@ class MG_Virtual_Variant_Manager {
         return trailingslashit($uploads['baseurl']) . str_replace('\\', '/', $relative);
     }
 
+    /**
+     * The preview image URL sent along with add-to-cart, or '' when it is not one
+     * of our own mockup images. It ends up as an <img src> in the cart, in
+     * e-mails and on the admin order screen, so a visitor must not be able to
+     * point it at another site or at an admin link.
+     */
+    protected static function get_posted_preview_url() {
+        if (!isset($_POST['mg_preview_url']) || !is_string($_POST['mg_preview_url'])) {
+            return '';
+        }
+        $url = esc_url_raw(wp_unslash($_POST['mg_preview_url']));
+        $uploads = self::get_upload_dir();
+        $base = isset($uploads['baseurl']) ? trailingslashit($uploads['baseurl']) : '';
+        $url_parts = $url !== '' ? wp_parse_url($url) : false;
+        $base_parts = $base !== '' ? wp_parse_url($base) : false;
+        if (!is_array($url_parts) || !is_array($base_parts) || empty($url_parts['path']) || empty($base_parts['path'])) {
+            return '';
+        }
+        $host = strtolower($url_parts['host'] ?? '');
+        if ($host !== '' && $host !== strtolower($base_parts['host'] ?? '')) {
+            return '';
+        }
+        $path = $url_parts['path'];
+        if (strpos($path, $base_parts['path']) !== 0
+            || strpos(rawurldecode($path), '..') !== false
+            || !preg_match('/\.(webp|png|jpe?g)$/i', $path)) {
+            return '';
+        }
+        return $base . substr($path, strlen($base_parts['path']));
+    }
+
     public static function validate_add_to_cart($passed, $product_id, $quantity, $variation_id = 0, $variations = array()) {
         if (!$passed) {
             return $passed;
@@ -977,7 +1055,7 @@ class MG_Virtual_Variant_Manager {
             return false;
         }
 
-        $preview_url = isset($_POST['mg_preview_url']) ? esc_url_raw(wp_unslash($_POST['mg_preview_url'])) : '';
+        $preview_url = self::get_posted_preview_url();
         if ($preview_url === '') {
             $cache_key = $product_id . '|' . $type_slug . '|' . $color_slug;
             $preview = self::get_or_generate_preview_url($product_id, $type_slug, $color_slug);
@@ -1010,7 +1088,7 @@ class MG_Virtual_Variant_Manager {
             return $cart_item_data;
         }
 
-        $preview_url = isset($_POST['mg_preview_url']) ? esc_url_raw(wp_unslash($_POST['mg_preview_url'])) : '';
+        $preview_url = self::get_posted_preview_url();
         $cache_key = $product_id . '|' . $type_slug . '|' . $color_slug;
         if ($preview_url === '' && isset(self::$generated_preview_cache[$cache_key])) {
             $preview_url = self::$generated_preview_cache[$cache_key];
@@ -1180,12 +1258,8 @@ class MG_Virtual_Variant_Manager {
         
         // Try to use design_id if available, otherwise fall back to product_id
         $source_id = $design_id > 0 ? $design_id : $product_id;
-        
-        // DEBUG: Log what we're checking
-        error_log('MG Design Reference Debug - Product ID: ' . $product_id . ', Design ID: ' . $design_id . ', Source ID: ' . $source_id);
-        
+
         if ($source_id <= 0) {
-            error_log('MG Design Reference: Source ID is 0, returning empty');
             return array();
         }
 
@@ -1194,13 +1268,9 @@ class MG_Virtual_Variant_Manager {
         $design_path = is_string($design_path) ? wp_normalize_path($design_path) : '';
         
         $design_attachment_id = absint(get_post_meta($source_id, '_mg_last_design_attachment', true));
-        
-        // DEBUG: Log what we found
-        error_log('MG Design Reference: Path = ' . ($design_path ? $design_path : 'EMPTY') . ', Attachment ID = ' . $design_attachment_id);
-        
+
         // If no path or attachment, return empty
         if ($design_path === '' && $design_attachment_id <= 0) {
-            error_log('MG Design Reference: No design path or attachment found, returning empty');
             return array();
         }
 
@@ -1241,9 +1311,7 @@ class MG_Virtual_Variant_Manager {
             'design_attachment_id' => $design_attachment_id,
             'captured_at'          => function_exists('current_time') ? current_time('mysql') : gmdate('Y-m-d H:i:s'),
         );
-        
-        error_log('MG Design Reference: Successfully captured, filename = ' . $filename);
-        
+
         return $reference;
     }
 
@@ -1526,31 +1594,16 @@ class MG_Virtual_Variant_Manager {
 
     public static function filter_cart_thumbnail($thumbnail, $cart_item, $cart_item_key) {
         $preview_url = self::get_cart_item_preview_url($cart_item);
-        
-        // Debug logging
-        error_log('MG Cart Thumbnail Debug - Preview URL: "' . $preview_url . '"');
-        error_log('MG Cart Thumbnail Debug - Preview URL length: ' . strlen($preview_url));
-        error_log('MG Cart Thumbnail Debug - Preview URL is empty: ' . ($preview_url === '' ? 'YES' : 'NO'));
-        error_log('MG Cart Thumbnail Debug - Product ID: ' . ($cart_item['product_id'] ?? 'MISSING'));
-        error_log('MG Cart Thumbnail Debug - Type: ' . ($cart_item['mg_product_type'] ?? 'MISSING'));
-        error_log('MG Cart Thumbnail Debug - Color: ' . ($cart_item['mg_color'] ?? 'MISSING'));
-        error_log('MG Cart Thumbnail Debug - Stored preview URL in cart: ' . ($cart_item['mg_preview_url'] ?? 'MISSING'));
-        error_log('MG Cart Thumbnail Debug - Thumbnail is array: ' . (is_array($thumbnail) ? 'YES' : 'NO'));
-        error_log('MG Cart Thumbnail Debug - Original thumbnail: ' . (is_string($thumbnail) ? substr($thumbnail, 0, 200) : 'NOT STRING'));
-        
+
         if ($preview_url === '') {
-            error_log('MG Cart Thumbnail Debug - Preview URL is empty, returning original thumbnail');
             return $thumbnail;
         }
 
         if (is_array($thumbnail)) {
-            error_log('MG Cart Thumbnail Debug - Returning mapped array with URL: ' . $preview_url);
             return self::map_preview_image_array($thumbnail, $preview_url, $cart_item);
         }
 
-        error_log('MG Cart Thumbnail Debug - Returning HTML with URL: ' . $preview_url);
         $custom_html = self::render_preview_image_html($preview_url, $cart_item);
-        error_log('MG Cart Thumbnail Debug - Generated HTML: ' . substr($custom_html, 0, 200));
         return $custom_html;
     }
 
@@ -1565,60 +1618,37 @@ class MG_Virtual_Variant_Manager {
         }
 
         $product_id = $product->get_id();
-        error_log('MG Product Image Filter: Intercepting get_image() for product ID: ' . $product_id);
 
         // Get cart items and find the one matching this product
         if (!function_exists('WC') || !WC()->cart) {
-            error_log('MG Product Image Filter: WC() or cart not available');
             return $image;
         }
 
         $cart_items = WC()->cart->get_cart();
-        $cart_product_ids = array();
-        
+
         foreach ($cart_items as $cart_item_key => $cart_item) {
-            $cart_product_ids[] = $cart_item['product_id'] ?? 'NO_ID';
-            
             if (isset($cart_item['product_id']) && $cart_item['product_id'] == $product_id) {
-                error_log('MG Product Image Filter: MATCH! Found cart item for product ' . $product_id);
-                
                 $preview_url = self::get_cart_item_preview_url($cart_item);
-                error_log('MG Product Image Filter: Preview URL from cart item: "' . $preview_url . '"');
                 
                 if ($preview_url !== '') {
-                    error_log('MG Product Image Filter: Returning custom HTML for product ' . $product_id);
                     $custom_html = self::render_preview_image_html($preview_url, $cart_item);
-                    error_log('MG Product Image Filter: Generated HTML: ' . substr($custom_html, 0, 150));
                     return $custom_html;
-                } else {
-                    error_log('MG Product Image Filter: Preview URL is empty for product ' . $product_id);
                 }
                 break;
             }
         }
 
-        error_log('MG Product Image Filter: No match found. Looking for ID ' . $product_id . ', cart has: ' . implode(', ', $cart_product_ids));
         return $image;
     }
 
     public static function filter_store_api_cart_item_images($images, $cart_item) {
-        error_log('MG Store API Images Filter: Called');
-        error_log('MG Store API Images Filter: Images is array: ' . (is_array($images) ? 'YES' : 'NO'));
-        if (is_array($images)) {
-            error_log('MG Store API Images Filter: Images count: ' . count($images));
-        }
-        
         $preview_url = self::get_cart_item_preview_url($cart_item);
-        error_log('MG Store API Images Filter: Preview URL: ' . $preview_url);
-        
+
         if ($preview_url === '' || empty($images) || !is_array($images)) {
-            error_log('MG Store API Images Filter: Returning original (empty preview or invalid images)');
             return $images;
         }
 
-        error_log('MG Store API Images Filter: Mapping image array');
         $images[0] = self::map_preview_image_array($images[0], $preview_url, $cart_item);
-        error_log('MG Store API Images Filter: Mapped image src: ' . ($images[0]['src'] ?? 'NO_SRC'));
         return $images;
     }
 
@@ -1644,55 +1674,43 @@ class MG_Virtual_Variant_Manager {
     }
 
     private static function get_cart_item_preview_url($cart_item) {
-        error_log('MG Get Preview URL: Starting...');
-        
         if (!empty($cart_item['mg_preview_url'])) {
             $preview_url = esc_url($cart_item['mg_preview_url']);
             if ($preview_url !== '') {
-                error_log('MG Get Preview URL: Found stored preview URL: ' . $preview_url);
                 return $preview_url;
             }
         }
 
         if (empty($cart_item['product_id'])) {
-            error_log('MG Get Preview URL: No product_id in cart item');
             return '';
         }
 
         $product = wc_get_product($cart_item['product_id']);
         if (!$product) {
-            error_log('MG Get Preview URL: Product not found for ID: ' . $cart_item['product_id']);
             return '';
         }
 
         $sku = $product->get_sku();
         if (!$sku || $sku === '') {
-            error_log('MG Get Preview URL: No SKU for product ' . $cart_item['product_id']);
             return '';
         }
 
         $type_slug = sanitize_title($cart_item['mg_product_type'] ?? '');
         $color_slug = sanitize_title($cart_item['mg_color'] ?? '');
-        
-        error_log('MG Get Preview URL: SKU=' . $sku . ', Type=' . $type_slug . ', Color=' . $color_slug);
-        
+
         if ($type_slug === '' || $color_slug === '') {
-            error_log('MG Get Preview URL: Missing type or color');
             return '';
         }
 
         $uploads = self::get_upload_dir();
         $base_url = isset($uploads['baseurl']) ? trailingslashit($uploads['baseurl']) . 'mg_mockups' : '';
         if ($base_url === '') {
-            error_log('MG Get Preview URL: No base URL');
             return '';
         }
 
         $filename = $sku . '_' . $type_slug . '_' . $color_slug . '_front.webp';
         $final_url = $base_url . '/' . $sku . '/' . $filename;
-        
-        error_log('MG Get Preview URL: Constructed URL: ' . $final_url);
-        
+
         return $final_url;
     }
 
@@ -1700,10 +1718,7 @@ class MG_Virtual_Variant_Manager {
         $size = wc_get_image_size('woocommerce_thumbnail');
         $width = isset($size['width']) ? intval($size['width']) : 0;
         $height = isset($size['height']) ? intval($size['height']) : 0;
-        
-        // Debug logging
-        error_log('MG Render HTML: Size from WC: width=' . $width . ', height=' . $height);
-        
+
         // Ensure we have valid dimensions
         if ($width <= 0) {
             $width = 100; // Fallback to 100px
@@ -1711,9 +1726,7 @@ class MG_Virtual_Variant_Manager {
         if ($height <= 0) {
             $height = 100; // Fallback to 100px  
         }
-        
-        error_log('MG Render HTML: Final size: width=' . $width . ', height=' . $height);
-        
+
         $alt = self::get_cart_item_image_alt($cart_item);
 
         return sprintf(
@@ -2067,8 +2080,8 @@ class MG_Virtual_Variant_Manager {
         return $formatted_meta;
     }
 
+    /** Looks up an existing mockup URL. Public and read-only: see ajax_content(). */
     public static function ajax_preview() {
-        check_ajax_referer(self::NONCE_ACTION, 'nonce');
         $product_id = absint($_POST['product_id'] ?? 0);
         $type_slug = sanitize_title($_POST['product_type'] ?? '');
         $color_slug = sanitize_title($_POST['color'] ?? '');

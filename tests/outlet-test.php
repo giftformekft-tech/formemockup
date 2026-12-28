@@ -140,6 +140,10 @@ foreach (array('MG_Google_Merchant_Feed','MG_Facebook_Catalog_Feed','MG_Custom_F
     check($method->invoke(null,$id,array())==='', $class.' excludes outlet');
 }
 $_GET['mg_type']='hoodie';
+function is_admin() { return false; }
+function did_action($hook) { return 1; }
+function is_product() { return true; }
+function get_queried_object_id() { return $GLOBALS['id']; }
 check(MG_Price_Override::override_price('3990',$outlet)==='3990', 'URL cannot change price');
 check(MG_Server_Side_Price::modify_price_html('3990 Ft',$outlet)==='3990 Ft', 'URL cannot change rendered price');
 check(MG_Catalog_Integration::append_default_variant_param('/outlet-product',$outlet)==='/outlet-product', 'no virtual URL injected');

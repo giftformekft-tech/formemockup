@@ -44,6 +44,7 @@ class MG_SEO_Meta {
         add_action('wp_head', array(__CLASS__, 'output_schema'), 6);
         add_filter('wp_robots', array(__CLASS__, 'filter_robots'), 20);
 
+        add_filter('pre_handle_404', array(__CLASS__, 'keep_sitemap_status'), 10, 2);
         add_filter('wp_sitemaps_posts_entry', array(__CLASS__, 'filter_sitemap_entry'), 10, 3);
         add_filter('wp_sitemaps_add_provider', array(__CLASS__, 'filter_sitemap_provider'), 10, 2);
         add_filter('wp_sitemaps_taxonomies', array(__CLASS__, 'filter_sitemap_taxonomies'));
@@ -1530,6 +1531,27 @@ class MG_SEO_Meta {
             self::$non_virtual_ids = array_flip(array_map('intval', array_merge($outlet, $not_simple)));
         }
         return self::$non_virtual_ids;
+    }
+
+    /**
+     * A WordPress a sitemap 2. oldalától 404-es státuszt küld: az URL `paged`
+     * értékével a blogbejegyzések között lapoz, ott pedig nincs ennyi oldal.
+     * A tartalom helyes, de 404 mellett a keresők nem olvassák be. A valóban
+     * nem létező sitemap-oldalra a WordPress később maga küld 404-et.
+     */
+    public static function keep_sitemap_status($preempt, $query) {
+        if ($preempt !== false || !$query instanceof WP_Query || !$query->is_main_query()) {
+            return $preempt;
+        }
+        $name = (string) $query->get('sitemap');
+        if ($name === '' || !function_exists('wp_sitemaps_get_server')) {
+            return $preempt;
+        }
+        $server = wp_sitemaps_get_server();
+        if ($name !== 'index' && (empty($server->registry) || !$server->registry->get_provider($name))) {
+            return $preempt;
+        }
+        return true;
     }
 
     /** A sitemap is a kanonikus (típusos) termék-URL-t adja. */

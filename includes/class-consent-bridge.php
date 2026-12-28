@@ -6,8 +6,8 @@ if (!defined('ABSPATH')) {
 /**
  * Egységes marketing-consent híd.
  *
- * A Google Ads és a Meta modul is az `mg_gads_consent` eseményre és cookie-ra
- * épül. A legtöbb bolt viszont olyan sütikezelőt használ, amely egyiket sem
+ * A Google Ads és a Meta modul is az `mg_gads_consent` eseményre és az
+ * `mg_marketing_consent` cookie-ra épül. A legtöbb bolt viszont olyan sütikezelőt használ, amely egyiket sem
  * állítja elő. Ilyenkor a Meta Pixel egyetlen eseményt sem küld el (minden
  * esemény `mgFbConsentGranted !== true` miatt eldobódik), a Google tag végig
  * cookie nélküli módban marad, a szerveroldali küldés pedig
@@ -18,7 +18,13 @@ if (!defined('ABSPATH')) {
  * mérőmodulok már értenek – a böngészőben és a szerveren egyaránt.
  */
 class MG_Consent_Bridge {
-    const COOKIE = 'mg_gads_consent';
+    /**
+     * A név szándékosan nem a korábbi `mg_gads_consent`: abba a híd kattintás
+     * nélkül is „granted” értéket írt, ezért a régi cookie nem bizonyítja, hogy
+     * a látogató hozzájárult. Az azonos nevű esemény változatlan.
+     */
+    const COOKIE = 'mg_marketing_consent';
+    const LEGACY_COOKIE = 'mg_gads_consent';
 
     public static function init() {
         // A gtag (1) és a Pixel (2) után fut, így a setterek már léteznek.
@@ -129,7 +135,7 @@ class MG_Consent_Bridge {
 
     /**
      * Böngészős híd: a felismert sütikezelő állapotát átfordítja az
-     * `mg_gads_consent` cookie-ra és eseményre.
+     * `mg_marketing_consent` cookie-ra és az `mg_gads_consent` eseményre.
      */
     public static function output_bridge_script() {
         if (is_admin() || !self::measurement_active()) {
@@ -170,8 +176,16 @@ class MG_Consent_Bridge {
                     }
                 }
 
-                if (window.wp_has_consent && typeof window.wp_has_consent === 'function') {
-                    try { return !!window.wp_has_consent('marketing'); } catch (e) {}
+                // A wp_has_consent() beállított consent-típus nélkül mindig igazat
+                // ad („nincs sütikezelő”), opt-in mellett pedig döntés előtt is
+                // hamisat. Egyik sem a látogató döntése, ezért csak a mentett
+                // válasz vagy a kifejezett opt-out szabály számít.
+                if (typeof window.wp_has_consent === 'function') {
+                    var consentType = String(window.wp_consent_type || window.wp_fallback_consent_type || '');
+                    var consentPrefix = (window.consent_api && window.consent_api.cookie_prefix) || 'wp_consent';
+                    if (consentType && (consentType.indexOf('optout') !== -1 || readCookie(consentPrefix + '_marketing'))) {
+                        try { return !!window.wp_has_consent('marketing'); } catch (e) {}
+                    }
                 }
 
                 var cmplz = readCookie('cmplz_marketing');
@@ -226,7 +240,7 @@ class MG_Consent_Bridge {
                 last = granted;
 
                 var state = granted ? 'granted' : 'denied';
-                document.cookie = 'mg_gads_consent=' + state + ';path=/;max-age=31536000;SameSite=Lax' + (location.protocol === 'https:' ? ';Secure' : '');
+                document.cookie = '<?php echo self::COOKIE; ?>=' + state + ';path=/;max-age=31536000;SameSite=Lax' + (location.protocol === 'https:' ? ';Secure' : '');
                 if (typeof window.mgGadsSetConsent === 'function') window.mgGadsSetConsent(granted);
                 if (typeof window.mgFbSetConsent === 'function') window.mgFbSetConsent(granted);
 
@@ -278,6 +292,9 @@ class MG_Consent_Bridge {
                     if (document.visibilityState === 'hidden') run();
                 });
             };
+
+            // A korábbi, tévesen „granted” értékű cookie törlése.
+            document.cookie = '<?php echo self::LEGACY_COOKIE; ?>=;path=/;max-age=0;SameSite=Lax';
 
             // 1. Azonnali állapot (visszatérő látogató, korábban eldöntött consent).
             sync();

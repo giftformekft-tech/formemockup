@@ -108,7 +108,7 @@ class MG_Google_Ads_Tracking {
                   'ad_personalization': state,
                   'analytics_storage': state
               });
-              document.cookie = 'mg_gads_consent=' + state + ';path=/;max-age=31536000;SameSite=Lax' + (location.protocol === 'https:' ? ';Secure' : '');
+              document.cookie = 'mg_marketing_consent=' + state + ';path=/;max-age=31536000;SameSite=Lax' + (location.protocol === 'https:' ? ';Secure' : '');
           };
           document.addEventListener('mg_gads_consent', function(event) {
               var detail = event ? event.detail : null;
@@ -129,7 +129,7 @@ class MG_Google_Ads_Tracking {
                   window.mgGadsSetConsent(!!event.detail.acceptedAll);
               }
           });
-          var mgConsentMatch = document.cookie.match(/(?:^|; )mg_gads_consent=(granted|denied)/);
+          var mgConsentMatch = document.cookie.match(/(?:^|; )mg_marketing_consent=(granted|denied)/);
           if (mgConsentMatch) {
               window.mgGadsSetConsent(mgConsentMatch[1] === 'granted');
           }

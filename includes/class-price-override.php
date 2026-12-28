@@ -40,13 +40,39 @@ class MG_Price_Override {
     }
 
     /**
+     * The mg_type URL parameter may only describe the product whose own page is
+     * being displayed. It is visitor input: honouring it anywhere else (cart,
+     * checkout, Store API, or the cart's copy of the same product) would let the
+     * URL decide what the customer pays.
+     */
+    private static function applies_to_url_type($product) {
+        if (is_admin() || !isset($_GET['mg_type']) || !$product instanceof WC_Product) {
+            return false;
+        }
+        if (!did_action('wp') || !function_exists('is_product') || !is_product()) {
+            return false;
+        }
+        $page_id = (int) get_queried_object_id();
+        if ($page_id <= 0 || ((int) $product->get_id() !== $page_id && (int) $product->get_parent_id() !== $page_id)) {
+            return false;
+        }
+        $cart = function_exists('WC') && WC()->cart ? WC()->cart->cart_contents : array();
+        foreach ((array) $cart as $cart_item) {
+            if (isset($cart_item['data']) && $cart_item['data'] === $product) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
      * Override the price based on URL parameters (product page only)
      */
     public static function override_price($price, $product) {
-        if (class_exists('MG_Outlet') && MG_Outlet::is_outlet($product)) return $price;
-        if (is_admin() || !isset($_GET['mg_type'])) {
+        if (!self::applies_to_url_type($product)) {
             return $price;
         }
+        if (class_exists('MG_Outlet') && MG_Outlet::is_outlet($product)) return $price;
 
         $new_price = self::calculate_price_from_url();
         if ($new_price !== null && $new_price > 0) {
@@ -57,9 +83,24 @@ class MG_Price_Override {
     }
 
     /**
+     * Unit price stored on a cart line, including the custom field surcharge.
+     * While the totals are being computed the surcharge is still to be added by
+     * MG_Custom_Fields_Frontend, so only the base price is returned then.
+     */
+    private static function stored_cart_price($cart_item) {
+        $base = $cart_item['mg_custom_fields_base_price'] ?? null;
+        if (!is_numeric($base) || floatval($base) <= 0) {
+            return 0.0;
+        }
+        $extra = doing_action('woocommerce_before_calculate_totals')
+            ? 0.0
+            : max(0.0, floatval($cart_item['mg_custom_fields_total_surcharge'] ?? 0));
+        return floatval($base) + $extra;
+    }
+
+    /**
      * Override price on cart/checkout pages using stored cart item data.
-     * Uses mg_custom_fields_base_price (which contains the FULL calculated price)
-     * directly from the cart array, avoiding any filter recursion.
+     * Reads the price directly from the cart array, avoiding any filter recursion.
      */
     public static function override_cart_item_price($price, $product) {
         // Recursion guard
@@ -97,12 +138,10 @@ class MG_Price_Override {
         // crosssell items share the same product_id.
         foreach ($cart_contents as $cart_item) {
             if (isset($cart_item['data']) && $cart_item['data'] === $product) {
-                if (isset($cart_item['mg_custom_fields_base_price']) && is_numeric($cart_item['mg_custom_fields_base_price'])) {
-                    $stored_price = floatval($cart_item['mg_custom_fields_base_price']);
-                    if ($stored_price > 0) {
-                        self::$in_cart_override = false;
-                        return $stored_price;
-                    }
+                $stored_price = self::stored_cart_price($cart_item);
+                if ($stored_price > 0) {
+                    self::$in_cart_override = false;
+                    return $stored_price;
                 }
             }
         }
@@ -114,12 +153,10 @@ class MG_Price_Override {
             $item_variation_id = isset($cart_item['variation_id']) ? $cart_item['variation_id'] : 0;
 
             if ($item_product_id == $product_id || $item_variation_id == $product_id) {
-                if (isset($cart_item['mg_custom_fields_base_price']) && is_numeric($cart_item['mg_custom_fields_base_price'])) {
-                    $stored_price = floatval($cart_item['mg_custom_fields_base_price']);
-                    if ($stored_price > 0) {
-                        self::$in_cart_override = false;
-                        return $stored_price;
-                    }
+                $stored_price = self::stored_cart_price($cart_item);
+                if ($stored_price > 0) {
+                    self::$in_cart_override = false;
+                    return $stored_price;
                 }
             }
         }
@@ -210,10 +247,10 @@ class MG_Price_Override {
      * Override the product name based on URL parameters
      */
     public static function override_name($name, $product) {
-        if (class_exists('MG_Outlet') && MG_Outlet::is_outlet($product)) return $name;
-        if (is_admin() || !isset($_GET['mg_type'])) {
+        if (!self::applies_to_url_type($product)) {
             return $name;
         }
+        if (class_exists('MG_Outlet') && MG_Outlet::is_outlet($product)) return $name;
 
         $type_key = sanitize_text_field($_GET['mg_type']);
         $label = self::get_type_label($type_key);

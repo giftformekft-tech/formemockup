@@ -51,10 +51,10 @@ const commerce = {success: true, data: {events: [
     f.consent(false); const requestCount = f.requests.length; f.added();
     assert.equal(f.requests.length, requestCount, 'Revocation stops lookups');
     assert.deepEqual(f.calls.at(-1), ['consent', false]);
-    const reload = fixture('mg_gads_consent=granted', f.storage);
+    const reload = fixture('mg_marketing_consent=granted', f.storage);
     reload.result(commerce); reload.load(); reload.sdk(); await flush();
     assert.equal(reload.calls.filter(c => c[1] === 'order_created').length, 0, 'Refresh must not duplicate purchase');
-    const pending = fixture('mg_gads_consent=granted');
+    const pending = fixture('mg_marketing_consent=granted');
     pending.result({success: true, data: {events: [], pending: true}});
     pending.load(); pending.sdk(); await flush();
     assert.equal(pending.timers.size, 1); pending.consent(false);

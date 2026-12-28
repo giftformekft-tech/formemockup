@@ -111,6 +111,15 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
         await run(() => window.MG_VIRTUAL_VARIANT_INSTANCES[0].setType('shirt'));
         assert.equal(await description.innerText(), 'Shirt description');
         assert.equal(requests.length, 7);
+        // A default szín csak az alap típusé: a csak fehérben létező típus fehéren nyílik.
+        const opened = await run(() => {
+            const ui = window.MG_VIRTUAL_VARIANT_INSTANCES[0];
+            MG_VIRTUAL_VARIANTS.types.shirt.colors.black = { label: 'Black', swatch: '#000', sizes: ['S', 'M'] };
+            MG_VIRTUAL_VARIANTS.default.color = 'black';
+            const color = type => { ui.getTypeFromUrl = () => type; ui.syncDefaults(); return ui.state.color; };
+            return [color('mug'), color('shirt')];
+        });
+        assert.deepEqual(opened, ['white', 'black'], 'opening color exists for the opened type');
         assert.deepEqual(errors, [], 'no browser runtime errors');
         console.log('Virtual variant browser checks passed: lazy loading, cache, request sharing, stale responses, close/reopen, hidden images, retries, empty content, explicit size choice.');
     } finally {

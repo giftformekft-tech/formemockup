@@ -37,7 +37,7 @@ class MG_OpenAI_Pixel {
                 }
             }
         }
-        wp_enqueue_script('mg-openai-pixel', plugins_url('../assets/js/openai-pixel.js', __FILE__), array(), MG_VERSION, false);
+        wp_enqueue_script('mg-openai-pixel', plugins_url('../assets/js/openai-pixel.js', __FILE__), array(), MG_VERSION, array('strategy' => 'defer', 'in_footer' => false));
         wp_add_inline_script('mg-openai-pixel', 'window.mgOpenAIConfig=' . wp_json_encode($config, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . ';', 'before');
     }
 

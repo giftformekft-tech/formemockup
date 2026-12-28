@@ -166,10 +166,6 @@ class MG_Design_Path_Migration {
             return $len_b - $len_a; // Descending order (longest first)
         });
         
-        // Open log file
-        $log_file = $uploads_dir['basedir'] . '/migration_debug.txt';
-        $log = @fopen($log_file, 'a');
-        
         $product_title = $product->post_title;
         $product_slug = $product->post_name; // Get slug
         
@@ -278,10 +274,6 @@ class MG_Design_Path_Migration {
             
             // 1. EXACT Match (Slug or Cleaned Title)
             if ($filename_normalized === $slug_normalized || $filename_normalized === $title_normalized_clean) {
-                if ($log) {
-                    fwrite($log, "MATCH: Exact match '$filename' for product '$product_title'\n");
-                    fclose($log);
-                }
                 $attachment_id = self::find_attachment_by_path($file_path);
                 return array(
                     'path' => $file_path,
@@ -293,10 +285,6 @@ class MG_Design_Path_Migration {
             // For shorter filenames like "FUTAR.png" matching "FUTAR SZIV LELEK"
             if (strpos($title_normalized_clean, $filename_normalized) === 0 ||
                 strpos($slug_normalized, $filename_normalized) === 0) {
-                if ($log) {
-                    fwrite($log, "MATCH: Product '$product_title' starts with filename '$filename'\n");
-                    fclose($log);
-                }
                 $attachment_id = self::find_attachment_by_path($file_path);
                 return array(
                     'path' => $file_path,
@@ -308,10 +296,6 @@ class MG_Design_Path_Migration {
             // For longer filenames like "FUTAR-SZIV-LELEK-KOR.png" matching "FUTAR SZIV LELEK"
             if (strpos($filename_normalized, $title_normalized_clean) === 0 ||
                 strpos($filename_normalized, $slug_normalized) === 0) {
-                if ($log) {
-                    fwrite($log, "MATCH: Filename '$filename' starts with product '$product_title'\n");
-                    fclose($log);
-                }
                 $attachment_id = self::find_attachment_by_path($file_path);
                 return array(
                     'path' => $file_path,
@@ -320,7 +304,6 @@ class MG_Design_Path_Migration {
             }
         }
         
-        if ($log) fclose($log);
         
         return null;
     }

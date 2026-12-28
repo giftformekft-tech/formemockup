@@ -163,7 +163,7 @@ if (($argv[1] ?? '') === '--fixture') {
     $order_status = $argv[3] ?? 'processing';
     reset_request();
     $order = order(555, 'wc_order_fixture', $order_status);
-    $_COOKIE['mg_gads_consent'] = 'granted';
+    $_COOKIE['mg_marketing_consent'] = 'granted';
     if ($page === 'thankyou') {
         $GLOBALS['mg_test']['page'] = 'order-received';
         $GLOBALS['mg_test']['query'] = array('order-received' => 555);

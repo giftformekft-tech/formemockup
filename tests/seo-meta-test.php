@@ -632,4 +632,20 @@ $options[MG_SEO_Meta::OPTION] = array();
 MG_SEO_Meta::reset_cache();
 check(MG_Product_Structured_Data::get_feed_product_type(3, 'Férfi póló') === 'Ruházat > Férfi póló > Hobbi > Horgász', 'schema category equals the feed product_type');
 
+// Sitemap 2+. oldala: a WordPress 404-et küldene, mert nincs annyi bejegyzésoldal.
+function wp_sitemaps_get_server() {
+    return (object) array('registry' => new class { public function get_provider($name) { return $name === 'posts' ? new stdClass() : null; } });
+}
+class SitemapQuery extends WP_Query {
+    private $name; private $main;
+    public function __construct($name, $main = true) { $this->name = $name; $this->main = $main; }
+    public function is_main_query() { return $this->main; }
+    public function get($key, $default = '') { return $key === 'sitemap' ? $this->name : $default; }
+}
+check(MG_SEO_Meta::keep_sitemap_status(false, new SitemapQuery('posts')) === true, 'sitemap page keeps its 200 status');
+check(MG_SEO_Meta::keep_sitemap_status(false, new SitemapQuery('index')) === true, 'sitemap index too');
+check(MG_SEO_Meta::keep_sitemap_status(false, new SitemapQuery('nincs-ilyen')) === false, 'unknown sitemap may still be 404');
+check(MG_SEO_Meta::keep_sitemap_status(false, new SitemapQuery('')) === false, 'other pages untouched');
+check(MG_SEO_Meta::keep_sitemap_status(false, new SitemapQuery('posts', false)) === false, 'secondary queries untouched');
+
 echo "SEO meta: $checks assertions passed\n";

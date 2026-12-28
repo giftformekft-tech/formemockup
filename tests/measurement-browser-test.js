@@ -66,7 +66,7 @@ async function open(browser, { html, url, cookies = {}, ajax = () => ({ pending:
 
 const named = (events, name) => events.filter(event => event.name === name);
 const thankYouUrl = 'https://shop.test/penztar/order-received/555/?key=wc_order_fixture';
-const granted = { mg_gads_consent: 'granted' };
+const granted = { mg_marketing_consent: 'granted' };
 const flag = { mg_pending_conv_f: '1' };
 
 (async () => {
@@ -97,7 +97,7 @@ const flag = { mg_pending_conv_f: '1' };
 
         // 2. Elutasított hozzájárulás: a Google cookie nélküli jelet küld
         //    ügyféladat nélkül, a Meta semmit.
-        run = await open(browser, { html: fixture('thankyou', 'processing'), url: thankYouUrl, cookies: { mg_gads_consent: 'denied' } });
+        run = await open(browser, { html: fixture('thankyou', 'processing'), url: thankYouUrl, cookies: { mg_marketing_consent: 'denied' } });
         await run.page.waitForTimeout(2500);
         state = await run.read();
         assert.deepEqual(run.errors, []);

@@ -21,6 +21,10 @@ function sanitize_text_field($value) {
     return trim(strip_tags((string) $value));
 }
 
+function wp_unslash($value) {
+    return is_array($value) ? array_map('wp_unslash', $value) : stripslashes((string) $value);
+}
+
 function wc_add_notice($message, $type) {
     global $mg_test_notices;
     $mg_test_notices[] = array($type, $message);
@@ -108,6 +112,18 @@ $_POST['mg_custom_fields']['ev_tol'] = 'nem szám';
 $valid = MG_Custom_Fields_Frontend::validate_fields(true, 42, 1);
 expect_custom_fields($valid === false, 'A mezőérték validáció nonce nélkül is elutasítja a hibás számot.');
 expect_custom_fields(!empty($mg_test_notices), 'A hibás mezőérték továbbra is célzott hibaüzenetet kap.');
+
+// A WordPress visszaperjelekkel adja át a POST-ot, a hosszkorlát pedig betűkre szól.
+MG_Custom_Fields_Manager::$fields = array(array('id' => 'felirat', 'label' => 'Felirat', 'type' => 'text', 'required' => true, 'validation_max' => '14'));
+foreach (array("Rock 'n' Roll", 'Árvíztűrő őőő') as $text) {
+    $mg_test_notices = array();
+    $_POST = array('mg_custom_fields' => array('felirat' => addslashes($text)));
+    expect_custom_fields(MG_Custom_Fields_Frontend::validate_fields(true, 42, 1) === true, "Elfogadott felirat: {$text}");
+    $cart_item = MG_Custom_Fields_Frontend::add_cart_item_data(array(), 42, 0);
+    expect_custom_fields(($cart_item['mg_custom_fields']['felirat']['value'] ?? '') === $text, "Változatlanul kerül a kosárba: {$text}");
+}
+$_POST = array('mg_custom_fields' => array('felirat' => 'Árvíztűrő őőőőő'));
+expect_custom_fields(MG_Custom_Fields_Frontend::validate_fields(true, 42, 1) === false, 'A 15 betűs felirat túl hosszú.');
 
 if ($failures > 0) {
     fwrite(STDERR, "\n{$failures} teszt sikertelen.\n");

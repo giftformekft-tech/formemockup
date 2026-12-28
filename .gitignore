@@ -6,13 +6,12 @@
 # Keep the example file in Git
 !/includes/config/global-attributes.example.php
 
-# Debug scripts (temporary)
-debug-catalog-source.php
-export-products.php
-
 # WordPress
 wp-config.php
 .htaccess
+!/tests/.htaccess
+!/tools/.htaccess
+!/docs/.htaccess
 
 # OS files
 .DS_Store

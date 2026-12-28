@@ -11,6 +11,18 @@ class MG_Product_Image_Performance {
      */
     protected static $lcp_image_id = 0;
 
+    /**
+     * Mockup of the type the page opens with, when it is not the featured image.
+     *
+     * @var string
+     */
+    protected static $variant_image_url = '';
+
+    /**
+     * @var string
+     */
+    protected static $variant_image_alt = '';
+
     public static function init() {
         add_action('wp', array(__CLASS__, 'setup'));
     }
@@ -26,11 +38,60 @@ class MG_Product_Image_Performance {
         }
 
         self::$lcp_image_id = (int) $product->get_image_id();
+        self::resolve_variant_image($product);
 
         add_action('wp_head', array(__CLASS__, 'output_lcp_preload'), 1);
         add_filter('woocommerce_product_get_gallery_image_ids', array(__CLASS__, 'limit_gallery_image_ids'), 20, 2);
         add_filter('wp_get_attachment_image_attributes', array(__CLASS__, 'filter_attachment_attributes'), 20, 3);
         add_filter('post_thumbnail_html', array(__CLASS__, 'inject_fetchpriority_in_thumbnail_html'), 20, 5);
+        if (self::$variant_image_url !== '') {
+            add_filter('woocommerce_single_product_image_thumbnail_html', array(__CLASS__, 'use_variant_image'), 20, 2);
+        }
+    }
+
+    /**
+     * On a typed URL (…-vaszontaska/) the browser replaced the featured image
+     * with the type's mockup only after the scripts ran, so the visitor
+     * downloaded and saw another product first.
+     */
+    protected static function resolve_variant_image($product) {
+        if (self::$lcp_image_id <= 0 || !class_exists('MG_Virtual_Variant_Manager')) {
+            return;
+        }
+        $selection = MG_Virtual_Variant_Manager::get_initial_selection($product);
+        if (empty($selection['type']) || empty($selection['color'])) {
+            return;
+        }
+        $url = MG_Virtual_Variant_Manager::build_sku_preview_url($product, $selection['type'], $selection['color']);
+        $featured = (string) wp_get_attachment_image_url(self::$lcp_image_id, 'full');
+        if ($url === '' || $featured === '' || $url === $featured) {
+            return;
+        }
+        $config = MG_Virtual_Variant_Manager::get_frontend_config($product);
+        $type = $config['types'][$selection['type']];
+        self::$variant_image_url = $url;
+        self::$variant_image_alt = implode(' - ', array_filter(array(
+            $product->get_name(),
+            $type['label'] ?? '',
+            $type['colors'][$selection['color']]['label'] ?? '',
+        ), 'strlen'));
+    }
+
+    /** Print the opened type's mockup in the gallery instead of the featured image. */
+    public static function use_variant_image($html, $attachment_id) {
+        if ((int) $attachment_id !== self::$lcp_image_id || !is_string($html)) {
+            return $html;
+        }
+        $featured = (string) wp_get_attachment_image_url(self::$lcp_image_id, 'full');
+        if ($featured === '' || strpos($html, $featured) === false) {
+            return $html;
+        }
+        $html = str_replace($featured, self::$variant_image_url, $html);
+        $tags = new WP_HTML_Tag_Processor($html);
+        while ($tags->next_tag('img')) {
+            $tags->set_attribute('alt', self::$variant_image_alt);
+        }
+        return $tags->get_updated_html();
     }
 
     public static function limit_gallery_image_ids($image_ids, $product) {
@@ -96,14 +157,20 @@ class MG_Product_Image_Performance {
             return;
         }
 
-        $src = wp_get_attachment_image_src(self::$lcp_image_id, 'full');
-        if (!$src || empty($src[0])) {
-            return;
-        }
+        if (self::$variant_image_url !== '') {
+            $src_url = esc_url(self::$variant_image_url);
+            $srcset = false;
+            $sizes = false;
+        } else {
+            $src = wp_get_attachment_image_src(self::$lcp_image_id, 'full');
+            if (!$src || empty($src[0])) {
+                return;
+            }
 
-        $src_url = esc_url($src[0]);
-        $srcset = wp_get_attachment_image_srcset(self::$lcp_image_id, 'full');
-        $sizes = wp_get_attachment_image_sizes(self::$lcp_image_id, 'full');
+            $src_url = esc_url($src[0]);
+            $srcset = wp_get_attachment_image_srcset(self::$lcp_image_id, 'full');
+            $sizes = wp_get_attachment_image_sizes(self::$lcp_image_id, 'full');
+        }
         ?>
         <link rel="preload" as="image" href="<?php echo $src_url; ?>"<?php echo $srcset ? ' imagesrcset="' . esc_attr($srcset) . '"' : ''; ?><?php echo $sizes ? ' imagesizes="' . esc_attr($sizes) . '"' : ''; ?> fetchpriority="high" />
         <style>

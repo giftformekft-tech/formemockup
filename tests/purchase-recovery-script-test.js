@@ -78,7 +78,7 @@ const purchases = result => result.google.filter(args => args[0] === 'event').le
 
 (async () => {
     // A legtöbb látogatónak nincs megjegyzett rendelése: náluk kérés sem indul.
-    const visitor = await run([none], {cookie: 'mg_gads_consent=granted; other=1'});
+    const visitor = await run([none], {cookie: 'mg_marketing_consent=granted; other=1'});
     assert.strictEqual(visitor.requests.length, 0, 'No lookup without the flag cookie.');
 
     // The exact same cached script serves a visitor whose order is returned by

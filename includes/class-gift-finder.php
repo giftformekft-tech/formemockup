@@ -1365,7 +1365,8 @@ class MG_Gift_Finder {
         $ranked = self::get_ranked_results( $scoring_choices, ! empty( $facet['enabled'] ) ? $facet['ids'] : null );
         $max_score = empty( $ranked ) ? 0 : max( array_column( $ranked, 'score' ) );
         if ( ! empty( $ranked ) ) {
-            _prime_post_caches( array_column( $ranked, 'product_id' ), false, false );
+            // Meta és kategória is egyszerre, különben kártyánként külön lekérdezés.
+            _prime_post_caches( array_column( $ranked, 'product_id' ), true, true );
         }
         $relaxation_note = self::get_relaxation_note( $facet, $settings );
         // A lazítás nélküli, „x/y feltételhez illő” szöveg csak akkor marad,

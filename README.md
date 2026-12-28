@@ -1,6 +1,43 @@
 # formemockup
 mymockup
 
+## Biztonsági javítások és gyorsítás (2.46.4)
+
+**Mérés és hozzájárulás**
+- A mérés csak a látogató döntése után kap „megadva” jelzést, az elutasítás érvényben marad.
+  A hozzájárulás új sütiben áll: `mg_marketing_consent`; a régi `mg_gads_consent` sütit a
+  bővítmény törli, mert abba kattintás nélkül is „megadva” érték kerülhetett. Az azonos nevű
+  esemény és a rendelésen tárolt `_mg_gads_consent` adat változatlan.
+
+**Kosár és rendelés**
+- Az URL `mg_type` paramétere csak a megnyitott termékoldalon hat; a kosár, a pénztár és a
+  Store API árát nem változtatja meg.
+- Az egyedi mezők felára a végösszegben is benne van. A felirat aposztróffal és ékezettel is
+  változatlanul megy át, a hosszkorlát betűket számol.
+- A cross-sell kedvezmény legfeljebb annyi darabra jár, ahány forrástétel van a kosárban;
+  forrástétel vagy élő szabály nélkül nem jár. Az azonos nevű kedvezmények összeadódnak.
+- A rendelésre csak a saját feltöltések közül kerülhet előnézeti kép.
+
+**Oldalak és fájlok**
+- A sitemap 2. és további oldalai 200-as kóddal jönnek.
+- A terméktípus leírása és mérettáblázata régen gyorsítótárazott oldalon is betöltődik.
+- Terméktípust törölni csak az admin felület saját gombjával lehet.
+- A médiatár listája és a nyomdai mintafájlok adatai látogatónak nem érhetők el az API-n
+  (`includes/class-media-privacy.php`). A nagyker-export naplója a WooCommerce → Állapot →
+  Naplók alatt van (`mg-supplier-export`), a régi, nyilvános naplófájlokat a bővítmény az
+  első admin-megnyitáskor törli.
+- A gyökérben lévő takarító- és hibakereső fájlok megszűntek. **ZIP-es felülírásnál ezek a
+  szerveren maradhatnak**, ilyenkor kézzel törlendők: `clear-cache.php`, `cleanup-test.php`,
+  `drop-mg-tables.php`, `debug-catalog-source.php`, `debug-type-mockups.php`,
+  `debug-price-visibility.html`, `export-products.php`.
+
+**Gyorsítás**
+- A termékoldal már a szervertől a megnyíló terméktípus képét és árát kapja; korábban előbb a
+  kiemelt kép töltődött le, az ár pedig a szkriptek lefutásáig rejtve maradt.
+- A csak bizonyos színben létező típus (pl. fehér párna) oldala létező színnel nyílik.
+- A terméktípus-katalógus kérésenként egyszer épül fel, az ajándékkereső egyszerre tölti be a
+  találatok adatait, a hibakereső naplósorok megszűntek.
+
 ## Gyártási lista (2.46.0, összesítő: 2.46.1, vevői megjegyzés: 2.46.2)
 
 A rendelések listáján a kijelölt rendelésekre a **Gyártási lista (PDF)** csoportos művelet

@@ -547,7 +547,9 @@
         // Always force update URL to ensure we push Virtual Permalinks if they are active,
         // even if the user landed on a clean /product-slug/ root URL or ?p=123
         this.updateUrlForType(initialType);
-        if (defaults.color) {
+        // The default color belongs to the default type. A page opened for another
+        // type (e.g. a white-only pillow) keeps the color setType() picked for it.
+        if (defaults.color && this.getAvailableSizes(this.state.type, defaults.color).length) {
             this.setColor(defaults.color);
         }
         this.refreshAddToCartState();

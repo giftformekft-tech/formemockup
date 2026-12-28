@@ -575,19 +575,60 @@ class MG_Crosssell_Frontend {
         if ( is_admin() && ! defined( 'DOING_AJAX' ) ) {
             return;
         }
+        // Azonos nevű díjból a WooCommerce csak az elsőt fogadja el, ezért a
+        // tételek kedvezményét címkénként összeadjuk.
+        $discounts = array();
+        $catalog   = self::get_catalog();
         foreach ( $cart->get_cart() as $cart_item ) {
             if ( empty( $cart_item['mg_crosssell_discount_amount'] ) ) {
                 continue;
             }
-            $amount    = (float) $cart_item['mg_crosssell_discount_amount'] * max( 1, (int) ( $cart_item['quantity'] ?? 1 ) );
-            $catalog   = self::get_catalog();
+            $quantity = min( (int) ( $cart_item['quantity'] ?? 1 ), self::count_source_items( $cart, $cart_item ) );
+            if ( $quantity < 1 ) {
+                continue;
+            }
+            $unit_discount = (float) $cart_item['mg_crosssell_discount_amount'];
+            if ( isset( $cart_item['data'] ) && $cart_item['data'] instanceof WC_Product ) {
+                $unit_discount = min( $unit_discount, max( 0.0, (float) $cart_item['data']->get_price() ) );
+            }
+            $amount    = $unit_discount * $quantity;
             $type_slug = $cart_item['mg_product_type'] ?? '';
             $label_str = isset( $catalog[ $type_slug ]['label'] ) ? $catalog[ $type_slug ]['label'] : $type_slug;
             $label     = $label_str
                 ? sprintf( '🎁 %s (%s)', __( 'Cross-sell kedvezmény', 'mockup-generator' ), $label_str )
                 : __( '🎁 Cross-sell kedvezmény', 'mockup-generator' );
-            $cart->add_fee( $label, -1 * $amount, false );
+            $discounts[ $label ] = ( $discounts[ $label ] ?? 0.0 ) + $amount;
         }
+        foreach ( $discounts as $label => $amount ) {
+            if ( $amount > 0 ) {
+                $cart->add_fee( $label, -1 * $amount, false );
+            }
+        }
+    }
+
+    /**
+     * Hány olyan rendes árú tétel van a kosárban, amelyik jogossá teszi a
+     * cross-sell kedvezményt: ugyanaz a termék és minta, élő szabállyal. A
+     * kedvezmény legfeljebb ennyi darabra jár, forrástétel nélkül pedig nem.
+     */
+    private static function count_source_items( $cart, $crosssell_item ) {
+        $rule_id = $crosssell_item['mg_crosssell_rule_id'] ?? '';
+        $count   = 0;
+        if ( $rule_id === '' || ! class_exists( 'MG_Crosssell_Manager' ) ) {
+            return 0;
+        }
+        foreach ( $cart->get_cart() as $item ) {
+            if ( ! empty( $item['mg_crosssell_rule_id'] )
+                || (int) ( $item['product_id'] ?? 0 ) !== (int) ( $crosssell_item['product_id'] ?? 0 )
+                || (int) ( $item['mg_design_id'] ?? 0 ) !== (int) ( $crosssell_item['mg_design_id'] ?? 0 ) ) {
+                continue;
+            }
+            $rule_ids = wp_list_pluck( MG_Crosssell_Manager::get_matching_rules( $item ), 'id' );
+            if ( in_array( $rule_id, $rule_ids, true ) ) {
+                $count += max( 0, (int) ( $item['quantity'] ?? 1 ) );
+            }
+        }
+        return $count;
     }
 
     // -------------------------------------------------------------------------

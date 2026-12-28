@@ -161,7 +161,7 @@ class MG_Facebook_Pixel {
             window.mgFbConsentGranted = !!granted;
             window.mgFbConsentDecided = true;
             fbq('consent', granted ? 'grant' : 'revoke');
-            document.cookie = 'mg_gads_consent=' + state + ';path=/;max-age=31536000;SameSite=Lax' + (location.protocol === 'https:' ? ';Secure' : '');
+            document.cookie = 'mg_marketing_consent=' + state + ';path=/;max-age=31536000;SameSite=Lax' + (location.protocol === 'https:' ? ';Secure' : '');
             if (granted && !window.mgFbPageViewSent) {
                 fbq('track', 'PageView');
                 window.mgFbPageViewSent = true;
@@ -187,7 +187,7 @@ class MG_Facebook_Pixel {
                 window.mgFbSetConsent(!!event.detail.acceptedAll);
             }
         });
-        var mgFbConsentMatch = document.cookie.match(/(?:^|; )mg_gads_consent=(granted|denied)/);
+        var mgFbConsentMatch = document.cookie.match(/(?:^|; )mg_marketing_consent=(granted|denied)/);
         if (mgFbConsentMatch) {
             window.mgFbSetConsent(mgFbConsentMatch[1] === 'granted');
         }

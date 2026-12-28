@@ -592,6 +592,9 @@ class MG_Custom_Field_Product_Variants {
             @unlink($upload['file']);
             return new WP_Error('png_attach_failed', __('A PNG nem került be a médiatárba.', 'mgcf'));
         }
+        if (class_exists('MG_Media_Privacy')) {
+            MG_Media_Privacy::mark_design($attachment_id);
+        }
         return $attachment_id;
     }
 

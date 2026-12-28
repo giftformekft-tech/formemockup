@@ -255,7 +255,8 @@ class MG_Product_Settings_Page {
         
 // --- Törlés kezelése ---
 if (isset($_GET['mg_delete_key']) && current_user_can('manage_options')) {
-    $del_key = sanitize_text_field($_GET['mg_delete_key']);
+    $del_key = sanitize_text_field(wp_unslash($_GET['mg_delete_key']));
+    check_admin_referer('mg_delete_product_' . $del_key);
     $all = get_option('mg_products', array());
     $all = array_filter($all, function($p) use ($del_key) {
         return isset($p['key']) && $p['key'] !== $del_key;
@@ -807,7 +808,7 @@ if (isset($_POST['utt_skus']) && is_array($_POST['utt_skus'])) {
         ?>
         <div class="wrap">
             <h1>Termék beállítások – <?php echo esc_html($prod['label']); ?>
-<a href="<?php echo esc_url(add_query_arg('mg_delete_key', $prod['key'])); ?>"
+<a href="<?php echo esc_url(wp_nonce_url(add_query_arg('mg_delete_key', $prod['key']), 'mg_delete_product_' . $prod['key'])); ?>"
    class="button button-link-delete"
    onclick="return confirm('Biztosan törlöd ezt a terméktípust?');">Törlés</a> (<code><?php echo esc_html($prod['key']); ?></code>)</h1>
             <style>

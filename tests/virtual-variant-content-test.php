@@ -114,7 +114,8 @@ $before = count($shortcodes);
 $response = request_content('description');
 check($response->data['html'] === $full['types']['shirt']['description'], 'lazy and server descriptions match');
 check(count($shortcodes) === $before, 'description does not render charts');
-check(request_content('size_chart', array('nonce' => 'bad'))->status === 403, 'invalid nonce rejected');
+check(request_content('size_chart', array('nonce' => 'bad'))->data['html'] === '<div>[shirt-chart]</div>', 'a page cached longer than the nonce lives still gets its content');
+$before = count($shortcodes);
 check(request_content('size_chart', array('product_id' => 999))->status === 404, 'unknown product rejected');
 check(request_content('size_chart', array('product_type' => 'missing'))->status === 404, 'unknown type rejected');
 check(request_content('private_meta')->status === 400, 'section allowlist enforced');
@@ -147,4 +148,40 @@ unlink($mockup_dir . '/SKU42_shirt_feher_front.webp');
 rmdir($mockup_dir);
 rmdir($upload_basedir . '/mg_mockups');
 rmdir($upload_basedir);
+
+/* A szerver azt a típust, színt és árat írja ki, amelyikre a böngésző megnyitáskor beállna. */
+$cache = new ReflectionProperty('MG_Virtual_Variant_Manager', 'config_cache');
+$cache->setAccessible(true);
+$cache->setValue(null, array(42 => array(
+    'default' => array('type' => 'shirt', 'color' => 'black', 'size' => ''),
+    'types' => array(
+        'shirt' => array('price' => 5990, 'color_order' => array('white', 'black'), 'size_surcharges' => array('XL' => 500),
+            'colors' => array('white' => array('sizes' => array('M', 'XL')), 'black' => array('sizes' => array('M', 'XL')))),
+        'pillow' => array('price' => 4990, 'color_order' => array('red', 'white'), 'size_surcharges' => array('40x40' => 300),
+            'colors' => array('red' => array('sizes' => array()), 'white' => array('sizes' => array('40x40'), 'surcharge' => 200))),
+    ),
+)));
+unset($_GET['mg_type']);
+check(MG_Virtual_Variant_Manager::get_initial_selection($test_product) === array('type' => 'shirt', 'color' => 'black', 'price' => 5990.0), 'base URL opens with the default type, not the cheapest');
+$_GET['mg_type'] = 'pillow';
+check(MG_Virtual_Variant_Manager::get_initial_selection($test_product) === array('type' => 'pillow', 'color' => 'white', 'price' => 5490.0), 'typed URL uses an available color and the single size');
+$_GET['mg_type'] = 'missing';
+check(MG_Virtual_Variant_Manager::get_initial_selection($test_product)['type'] === 'shirt', 'unknown type falls back to the default');
+
+/* A beküldött előnézeti kép csak a saját feltöltések közül való lehet. */
+function esc_url_raw($url) { return $url; }
+function wp_parse_url($url) { return parse_url($url); }
+$posted = new ReflectionMethod('MG_Virtual_Variant_Manager', 'get_posted_preview_url');
+$posted->setAccessible(true);
+foreach (array(
+    'https://example.test/uploads/mg_mockups/SKU42/a.webp' => 'https://example.test/uploads/mg_mockups/SKU42/a.webp',
+    '/uploads/mg_mockups/SKU42/a.webp' => 'https://example.test/uploads/mg_mockups/SKU42/a.webp',
+    'https://evil.test/uploads/a.webp' => '',
+    'https://example.test/wp-admin/admin.php?mg_delete_key=shirt' => '',
+    'https://example.test/uploads/../secret.png' => '',
+    'https://example.test/uploads/%2e%2e/secret.png' => '',
+) as $url => $expected) {
+    $_POST['mg_preview_url'] = $url;
+    check($posted->invoke(null) === $expected, 'posted preview: ' . $url);
+}
 echo "Virtual variant content: $checks assertions passed\n";

@@ -2,7 +2,7 @@
 /*
 Plugin Name: Mockup Generator – FAST WebP SAFE
 Description: WebP kimenet (alfa megőrzés), 100× bulk, szín × nézet mockup, és biztonságos hibakezelés (nincs fatal).
-Version: 2.46.3
+Version: 2.46.4
 Author: Shannon
 */
 require_once __DIR__ . '/includes/type-description-applier.php';
@@ -12,7 +12,7 @@ if (!defined('ABSPATH')) exit;
 // Plugin version constant — used for asset cache-busting across all enqueue calls.
 // Increment this when deploying CSS/JS changes instead of relying on filemtime().
 if (!defined('MG_VERSION')) {
-    define('MG_VERSION', '2.46.3');
+    define('MG_VERSION', '2.46.4');
 }
 
 register_deactivation_hook(__FILE__, function () {
@@ -29,6 +29,7 @@ add_action('plugins_loaded', function(){
     // SAFE includes
     $files = [
         'includes/class-outlet.php',
+        'includes/class-media-privacy.php',
         'includes/class-bulk-batch.php',
         'includes/class-bulk-queue.php',
         'includes/class-design-flow-rest.php',
@@ -149,6 +150,7 @@ add_action('plugins_loaded', function(){
     }
 
     MG_Outlet::init();
+    MG_Media_Privacy::init();
 
     add_action('wp_head', function() {
         if (!function_exists('is_checkout') || !is_checkout()) {
@@ -469,9 +471,4 @@ add_action('plugins_loaded', function(){
 
 if (class_exists('MG_Variant_Display_Page')) {
     add_action('admin_enqueue_scripts', array('MG_Variant_Display_Page', 'enqueue_assets'));
-}
-
-// TEMPORARY: Debug catalog source (remove after verification)
-if (file_exists(__DIR__ . '/debug-catalog-source.php')) {
-    require_once __DIR__ . '/debug-catalog-source.php';
 }
